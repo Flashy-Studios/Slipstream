@@ -81,7 +81,7 @@ The proxy can make requests to arbitrary public HTTP(S) destinations. That is a 
 
 ## Browser integration status
 
-- `client.js` provides the virtual Location shim, site-partitioned Web Storage, upstream cookie access, and URL mapping for fetch, XHR, WebSocket, History API, `window.open`, and `sendBeacon`.
+- `client.js` provides the virtual Location shim, site-partitioned Web Storage, upstream cookie access, and URL mapping for fetch, XHR, WebSocket, History API, `window.open`, and `sendBeacon`. Relative programmatic URLs resolve against the proxied `document.baseURI`.
 - `sw.js` handles same-origin requests within its registration scope, resolves root-relative requests from the controlled page even without a Referer, and stores the simplified cookie jar in IndexedDB.
 - `server.js` serves `/sl/core.js` for the service worker to import. The HTML bootstrap registers `/sl/sw.js` at the origin root.
 - Browser behavior still needs real-browser testing. In particular, this first version does not transparently intercept unrelated cross-origin requests, does not rewrite every resource-bearing HTML/CSS construct, and does not guarantee compatibility with every website.
