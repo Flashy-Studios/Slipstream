@@ -39,8 +39,11 @@
     let browserURL;
     try { browserURL = new URL(raw, g.location.href); } catch (_) { return raw; }
     let mapped;
-    if (browserURL.origin === g.location.origin &&
-        (browserURL.pathname.startsWith('/~') || browserURL.pathname.startsWith('/sl/'))) {
+    const explicitProxyPath = /^\/(?:~|sl\/)/.test(raw);
+    const absoluteSameOriginProxy = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) &&
+      browserURL.origin === g.location.origin &&
+      (browserURL.pathname.startsWith('/~') || browserURL.pathname.startsWith('/sl/'));
+    if (explicitProxyPath || absoluteSameOriginProxy) {
       mapped = browserURL;
       if (websocket && browserURL.pathname.startsWith('/~')) {
         const decoded = S.decode(browserURL.pathname, browserURL.search);
