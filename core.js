@@ -25,9 +25,8 @@ const b2s = s => { try { return decodeURIComponent(escape(s)); } catch (e) { ret
 
 /* ---------- streaming HTML rewriter ----------
    Works on latin1 "byte strings", so any ASCII-compatible charset passes through untouched and no
-   decode/encode pass is needed. It only touches what a service worker cannot intercept:
-   navigations (a/area/form/iframe/frame), <base>, meta refresh, SRI, CSP/referrer metas and inline
-   <script>. Subresources (img/script/link/css) are NOT rewritten: the service worker maps them. */
+   decode/encode pass is needed. Navigation targets, common resource attributes, CSS URLs,
+   SRI and CSP/referrer metas are handled here; inline scripts use the JS tokenizer. */
 const TARGET = new Set(['a', 'area', 'form', 'iframe', 'frame', 'base', 'meta', 'link', 'script', 'img', 'source', 'video', 'audio', 'track', 'embed', 'object', 'input', 'button', 'image', 'use']);
 const RAWS = { script: /<\/script(?=[\s\/>])/gi, style: /<\/style(?=[\s\/>])/gi, textarea: /<\/textarea(?=[\s\/>])/gi, title: /<\/title(?=[\s\/>])/gi };
 const ATTR = /([^\s"'>\/=]+)(?:(\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
