@@ -72,7 +72,7 @@ async function main() {
 
   vm.runInNewContext(
     require('node:fs').readFileSync(require('node:path').join(__dirname, 'client.js'), 'utf8'),
-    { window: win, URL, Request }
+    { window: win, URL, Request, DOMException }
   );
 
   assert.equal(win.SlipstreamClient.version, '0.2.0');
