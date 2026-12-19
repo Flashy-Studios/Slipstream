@@ -190,7 +190,7 @@ function createProxy(o = {}) {
     }
     stats.requests++;
     const key = real.protocol + '//' + real.host + real.pathname + real.search;
-    const cacheOK = req.method === 'GET' && !req.headers.range && !req.headers.authorization;
+    const cacheOK = req.method === 'GET' && !req.headers.range && !req.headers.authorization && req.headers['x-sl-view-source'] !== '1';
     const force = /no-cache|max-age=0/i.test(req.headers['cache-control'] || '');
     let ent = cacheOK ? cache.get(key) : null;
     if (ent && ent.until > Date.now() && !force) { stats.cacheHits++; return sendEntry(req, res, ent); }
