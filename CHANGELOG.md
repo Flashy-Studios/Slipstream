@@ -184,4 +184,10 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - `sw.js`: resolve same-origin root-relative requests with the controlled client's URL when Referer is absent; persist the cookie jar in IndexedDB; synchronize only matching page cookies; validate page-origin cookie writes; manually process redirects so each hop recalculates the applicable cookie header; remove internal `x-sl-sc` metadata before returning responses to page scripts.
 - Tests: expanded `test.js` and `e2e.js` for resource attributes, `srcset`, CSS, and base URLs; added `client.test.js` and `sw.test.js` mock-browser regression suites; added both to `npm test`.
 - Documentation: added the local browser smoke-test URL and described the remaining compatibility and origin-isolation limitations.
-- Validation: GitHub Actions passed on Node.js 18, 20, and 22. The run reported 71 core assertions, 18 page-runtime assertions, 11 service-worker assertions, and 135 end-to-end assertions, all passing. The optional WebSocket end-to-end test was skipped because the `ws` mock dependency was not available in the runner. No real-browser compatibility claim is made.
+- Validation: GitHub Actions passed on Node.js 18, 20, and 22. The run reported 71 core assertions, 19 page-runtime assertions, 11 service-worker assertions, and 135 end-to-end assertions, all passing. The optional WebSocket end-to-end test was skipped because the `ws` mock dependency was not available in the runner. No real-browser compatibility claim is made.
+
+
+### Follow-up: programmatic URL resolution
+- `client.js`: resolve relative programmatic request URLs against the decoded upstream `document.baseURI`, and distinguish explicit `/~` proxy URLs from relative path names that happen to resolve under the proxy URL path.
+- `client.test.js`: add a regression test for `fetch('relative.json')` on a page with an upstream `<base href>`.
+- Validation: latest GitHub Actions run passed all three Node.js matrix versions (18, 20, 22): 71 core, 19 client runtime, 11 service worker, and 135 end-to-end assertions; 0 failures. The optional WebSocket integration test remains skipped in CI because its mock `ws` dependency is unavailable.
