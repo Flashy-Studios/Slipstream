@@ -6,6 +6,14 @@ Slipstream is a reusable Node.js HTTP(S) proxy engine. It is a library/server co
 
 The repository currently contains the URL/HTML/JavaScript processing core and the Node HTTP server. The browser runtime and service-worker integration are not implemented. Consequently, this version is **not a complete browser proxy** and should not be described as compatible with all websites.
 
+## Architecture
+
+Slipstream currently exposes a URL-addressed web-proxy endpoint: the destination URL is encoded in the request path (for example, ` /~https:example.com/ `). The Node.js HTTP server makes the upstream HTTP(S) request and relays the response. HTML and JavaScript may be transformed by the core; other response bodies are streamed through.
+
+WebSocket connections use the same Node.js HTTP server and listening port. The server handles the HTTP `Upgrade: websocket` handshake, opens the upstream connection, relays the 101 response, and pipes bytes in both directions. A separate WebSocket server is not required for this tunnel architecture. WSS uses the HTTPS transport to the upstream.
+
+This is not yet a conventional host-mapped reverse proxy (where an operator maps an incoming hostname or path prefix to a configured upstream application). It is also not yet a complete browser proxy: browser runtime and service-worker files are still absent. Those are separate milestones and must not be conflated.
+
 ## Requirements
 
 - Node.js 18 or newer
