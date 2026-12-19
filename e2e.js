@@ -160,6 +160,14 @@ function rq(port, p, { method = 'GET', headers = {}, body } = {}) {
     for (const t of ['127.0.0.1:' + UP, 'localhost:' + UP, '[::1]:' + UP, '169.254.169.254', '10.0.0.1', '192.168.1.1', '[::ffff:127.0.0.1]', '2130706433', '0x7f.1', '[fd00::1]'])
       eq((await rq(B, '/~http:' + t + '/', { headers: SL })).status, 403, 'blocked: ' + t);
     eq((await rq(B, '/~http:93.184.216.34:25/', { headers: SL })).status, 403, 'SMTP port blocked');
+    const wsBlocked = await new Promise(resolve => {
+      const request = http.request({ host: '127.0.0.1', port: B, path: '/~ws:93.184.216.34:25/chat',
+        headers: { connection: 'Upgrade', upgrade: 'websocket' } });
+      request.on('response', response => { response.resume(); resolve(response.statusCode); });
+      request.on('upgrade', () => resolve(101));
+      request.on('error', () => resolve(0)); request.end();
+    });
+    eq(wsBlocked, 403, 'blocked destination ports are also denied for WebSocket upgrades');
     eq((await rq(B, '/~ftp:host/x', { headers: SL })).status, 404, 'non-http scheme rejected');
     b.close(); }
   for (const [ip, want] of [['8.8.8.8', false], ['1.1.1.1', false], ['172.32.0.1', false], ['172.16.0.1', true], ['100.64.0.1', true], ['0.0.0.0', true], ['224.0.0.1', true], ['2606:4700:4700::1111', false], ['fe80::1', true],
