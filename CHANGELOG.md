@@ -226,4 +226,4 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - `README.md`: describe Slipstream as a self-hosted search-and-proxy interface and correct the profile-storage note: Slipstream settings/tab metadata are shared within the browser profile namespace, while upstream sites' own Web Storage remains site-partitioned.
 - `browser.html`: set the homepage title to `Slipstream Search`.
 - `e2e.js`: also verify the direct `/settings` alias.
-- Validation: the settings implementation's Node 18/20/22 matrix passed before this documentation/test-alias follow-up; CI for this commit will verify the alias regression assertion.
+- Validation: GitHub Actions run [#50550052598](https://github.com/Flashy-Studios/Slipstream/actions/runs/50550052598) passed on Node.js 18, 20, and 22: 71 core, 27 client, 11 service-worker, and 156 end-to-end assertions (265 total), 0 failures. This run includes the direct `/settings` alias check.
