@@ -55,6 +55,23 @@ function rewriteCSS(src, base) {
   return out;
 }
 
+function rewriteSrcset(value, context) {
+  const out = [];
+  let i = 0;
+  while (i < value.length) {
+    while (i < value.length && (value.charCodeAt(i) <= 32 || value[i] === ',')) i++;
+    if (i >= value.length) break;
+    const start = i, isData = /^data:/i.test(value.slice(i));
+    while (i < value.length && value.charCodeAt(i) > 32 && (isData || value[i] !== ',')) i++;
+    const url = value.slice(start, i);
+    const descStart = i;
+    while (i < value.length && value[i] !== ',') i++;
+    out.push(px(url, context) + value.slice(descStart, i));
+    if (value[i] === ',') i++;
+  }
+  return out.join(',');
+}
+
 function fixAttrs(name, s, c) {
   let isJS = true, hasSrc = false, refresh = false;
   if (name === 'meta') {
@@ -73,6 +90,7 @@ function fixAttrs(name, s, c) {
       nv = px(v, c);
       if (name === 'script') hasSrc = true;
     } else if (k === 'poster' || k === 'data' || k === 'cite' || k === 'background' || k === 'xlink:href') nv = px(v, c);
+    else if (k === 'srcset') nv = rewriteSrcset(v, c);
     else if (k === 'style') nv = rewriteCSS(v, c.base);
     else if (k === 'integrity') { if (name === 'script' || name === 'link') return ''; }
     else if (k === 'type') { if (name === 'script') isJS = JS_TYPE.test(v.trim()); }
