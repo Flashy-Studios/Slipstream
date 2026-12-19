@@ -95,7 +95,7 @@
     }
     function setPageRecord() {
       const url = currentURL();
-      const record = { id: currentTabId, url: url || location.origin + '/browser', title: isHome ? 'New Tab' : (doc.title || hostName(url)), updatedAt: Date.now() };
+      const record = { id: currentTabId, url: url || location.origin + '/sl/browser', title: isHome ? 'New Tab' : (doc.title || hostName(url)), updatedAt: Date.now() };
       state.tabs = state.tabs.filter(t => t.id !== currentTabId);
       state.tabs.unshift(record);
       state.tabs = state.tabs.slice(0, MAX_TABS);
@@ -185,7 +185,7 @@
       '.suggestion span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.hidden{display:none!important}',
       '@media(max-width:650px){.tabs{height:36px}.tab{min-width:70px;padding:0 6px}.toolbar{height:49px;padding:0 5px}.toolbar .optional{display:none}.address-wrap{height:36px}.home{padding-top:90px}.brand{font-size:40px}.brand-mark{width:47px;height:47px}.suggestions{left:8px;right:8px;top:86px}.spacer{height:85px}}'
-    ].join('\\n');
+    ].join('\n');
 
     const template = '<style id="sl-style"></style>' +
       '<div class="shell"><div class="chrome">' +
@@ -232,7 +232,7 @@
       shadow.querySelector('.shell').style.cssText = vars;
       if (home) home.style.cssText = vars;
     }
-    function openNewTab() { location.href = '/browser'; }
+    function openNewTab() { location.href = '/sl/browser'; }
     function renderTabs() {
       const current = currentURL();
       tabStrip.textContent = '';
@@ -286,7 +286,7 @@
         button.append(mark,label); button.addEventListener('click', item.action); holder.appendChild(button);
       });
     }
-    function closePanel() { activePanel = ''; panel.classList.add('hidden'); panel.textContent = ''; }
+    function closePanel() { activePanel = ''; panel.classList.add('hidden'); panel.textContent = ''; if(highlighted){highlighted.style.outline=highlightStyle;highlighted=null;highlightStyle='';} }
     function panelHeader(title) {
       const head = doc.createElement('div'); head.className = 'panel-head';
       const label = doc.createElement('div'); label.className = 'panel-title'; label.textContent = title;
@@ -346,7 +346,7 @@
       wrap.append(l,input);panel.appendChild(wrap);return input;
     }
     function renderExtensions() {
-      const note=doc.createElement('p');note.className='muted';note.textContent='Slipstream app extensions are lightweight, user-installed CSS and JavaScript snippets. They are not Chrome Web Store extensions and only run on matching proxied pages.';panel.appendChild(note);
+      const note=doc.createElement('p');note.className='muted';note.textContent='Slipstream app extensions are lightweight, user-installed CSS and JavaScript snippets. They are not Chrome Web Store extensions and are stored in this site’s local browser profile.';panel.appendChild(note);
       state.extensions.forEach(ext=>{
         const row=doc.createElement('div');row.className='item';
         const main=doc.createElement('span');main.className='item-main';
@@ -372,9 +372,6 @@
       const warning=doc.createElement('p');warning.className='muted';warning.textContent='Only install scripts you wrote or trust. Page scripts can see and change page content.';panel.appendChild(warning);
     }
     function renderSettings() {
-      const theme=field('Appearance','','');
-      theme.tagName;
-      theme.outerHTML;
       const select=doc.createElement('select');
       ['system','light','dark'].forEach(v=>{const o=doc.createElement('option');o.value=v;o.textContent=v.charAt(0).toUpperCase()+v.slice(1);select.appendChild(o);});
       select.value=state.settings.theme;
@@ -407,6 +404,7 @@
       const pick=doc.createElement('button');pick.className='secondary';pick.textContent='Pick element';pick.addEventListener('click',()=>{closePanel();doc.body.style.cursor='crosshair';const stop=e=>{if(host.contains(e.target))return;e.preventDefault();e.stopPropagation();doc.removeEventListener('click',stop,true);doc.body.style.cursor='';inspectElement(e.target);};doc.addEventListener('click',stop,true);});panel.appendChild(pick);
       const selected=contextTarget && contextTarget.nodeType===1 ? contextTarget : null;
       if(selected) {
+        if(highlighted!==selected){if(highlighted)highlighted.style.outline=highlightStyle;highlighted=selected;highlightStyle=selected.style.outline;selected.style.outline='2px solid #1a73e8';}
         const title=doc.createElement('p');title.textContent=elementPath(selected);panel.appendChild(title);
         const attrs=doc.createElement('pre');attrs.className='attrs';
         attrs.textContent=Array.from(selected.attributes||[]).map(a=>a.name+'="'+a.value+'"').join('\\n') || '(no attributes)';
