@@ -77,7 +77,9 @@ function rq(port, p, { method = 'GET', headers = {}, body } = {}) {
   { const r = await rq(PX, '/'); eq(r.status, 404, 'root is not a website'); }
   { const r = await rq(PX, '/sl/' + proxy.slBundleName, { headers: { 'accept-encoding': 'br' } });
     eq(r.status, 200, 'bundle served'); ok(/immutable/.test(r.headers['cache-control']), 'bundle immutable'); eq(r.headers['content-encoding'], 'br', 'bundle precompressed br'); ok(r.text.includes('makeLocation'), 'bundle contains core'); }
-  { const r = await rq(PX, '/sl/sw.js'); eq(r.status, 404, 'sw.js absent for now (not written yet)'); }
+  { const r = await rq(PX, '/sl/sw.js'); eq(r.status, 200, 'service worker served'); ok(r.text.includes("importScripts('/sl/core.js')"), 'service worker imports shared core'); }
+  { const r = await rq(PX, '/sl/core.js'); eq(r.status, 200, 'shared core served'); ok(r.text.includes('function decode'), 'core source available to service worker'); }
+  { const r = await rq(PX, '/sl/' + proxy.slBundleName); ok(r.text.includes('SlipstreamClient'), 'page runtime included in bundle'); }
   { const r = await rq(PX, site + '/page', { headers: { 'sec-fetch-dest': 'document', accept: 'text/html' } }); ok(r.text.includes('serviceWorker.register'), 'navigation without SW gets bootstrap page'); eq(hits['/page'], undefined, 'bootstrap does not touch upstream'); }
 
   console.log('html');
