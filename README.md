@@ -25,7 +25,7 @@ This is not a conventional host-mapped reverse proxy (where an operator maps an 
 npm test
 ```
 
-The test suite runs the core tests with Node's internal test oracle enabled, then runs the local end-to-end suite against mock upstream servers. It does not contact public websites and is not a real-browser compatibility test.
+The test suite runs the core tests, page-runtime and service-worker smoke tests in a mocked browser environment, then runs the local end-to-end suite against mock upstream servers. It does not contact public websites and is not a real-browser compatibility test.
 
 ## Run locally
 
@@ -71,8 +71,8 @@ The proxy can make requests to arbitrary public HTTP(S) destinations. That is a 
 
 ## Browser integration status
 
-- `client.js` provides the virtual Location shim, site-partitioned Web Storage, and History API URL mapping.
-- `sw.js` handles same-origin requests within its registration scope, maps root-relative requests using the proxied page as context, and stores the simplified cookie jar in IndexedDB.
+- `client.js` provides the virtual Location shim, site-partitioned Web Storage, upstream cookie access, and URL mapping for fetch, XHR, WebSocket, History API, `window.open`, and `sendBeacon`.
+- `sw.js` handles same-origin requests within its registration scope, resolves root-relative requests from the controlled page even without a Referer, and stores the simplified cookie jar in IndexedDB.
 - `server.js` serves `/sl/core.js` for the service worker to import. The HTML bootstrap registers `/sl/sw.js` at the origin root.
 - Browser behavior still needs real-browser testing. In particular, this first version does not transparently intercept unrelated cross-origin requests, does not rewrite every resource-bearing HTML/CSS construct, and does not guarantee compatibility with every website.
 
