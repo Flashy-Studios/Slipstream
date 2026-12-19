@@ -130,7 +130,7 @@ async function main() {
   assert.equal(win.localStorage.getItem('key'), null,
     'Web Storage is isolated by proxied site origin');
 
-  console.log('client runtime: 19 passed, 0 failed');
+  console.log('client runtime: 18 passed, 0 failed');
 }
 
 main().catch(error => {
