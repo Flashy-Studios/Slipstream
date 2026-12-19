@@ -10,6 +10,6 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --expose-internals test.js && node e2e.js"
+    "test": "node --expose-internals test.js && node client.test.js && node sw.test.js && node e2e.js"
   }
 }
