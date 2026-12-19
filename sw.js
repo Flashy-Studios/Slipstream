@@ -86,18 +86,20 @@ self.addEventListener('fetch', event => {
     if (cookie) headers.set('x-sl-cookie', cookie);
     else headers.delete('x-sl-cookie');
 
-    let outgoing;
-    try {
-      outgoing = new Request(target, event.request);
-      outgoing = new Request(outgoing, {
-        headers,
-        credentials: event.request.credentials
-      });
-    } catch (_) {
-      return fetch(event.request);
+    const init = {
+      method: event.request.method,
+      headers,
+      mode: 'same-origin',
+      credentials: event.request.credentials,
+      cache: event.request.cache,
+      redirect: event.request.redirect,
+      referrerPolicy: event.request.referrerPolicy,
+      integrity: event.request.integrity
+    };
+    if (event.request.method !== 'GET' && event.request.method !== 'HEAD') {
+      init.body = await event.request.clone().arrayBuffer();
     }
-
-    const response = await fetch(outgoing);
+    const response = await fetch(target, init);
     const setCookies = response.headers.get('x-sl-sc');
     if (setCookies) {
       try {
