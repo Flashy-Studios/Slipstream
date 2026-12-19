@@ -61,7 +61,7 @@ function mapRequest(request) {
     const ref = new URL(request.referrer);
     const realBase = Slip.decode(ref.pathname, ref.search);
     if (!realBase) return null;
-    return Slip.encode(url.href, realBase);
+    return Slip.encode(url.pathname + url.search + url.hash, realBase);
   } catch (_) { return null; }
 }
 
