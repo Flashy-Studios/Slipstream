@@ -320,7 +320,7 @@ class Jar {
 function fresh(h, now = Date.now()) {
   const cc = (h.get('cache-control') || '').toLowerCase();
   if (/(?:^|[\s,])(?:no-store|private)\b/.test(cc)) return null;
-  for (const v of (h.get('vary') || '').toLowerCase().split(',')) { const t = v.trim(); if (t && t !== 'accept-encoding' && t !== 'origin') return null; }
+  for (const v of (h.get('vary') || '').toLowerCase().split(',')) { const t = v.trim(); if (t && t !== 'accept-encoding') return null; }
   const et = h.get('etag') || '', lm = h.get('last-modified') || '';
   let until = 0, m;
   if (!/(?:^|[\s,])no-cache\b/.test(cc)) {
