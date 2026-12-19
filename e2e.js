@@ -16,7 +16,8 @@ const JS = 'var u = window.location.href; if (location.hash) {} var s = "locatio
 const PAGE = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'"><title>t</title>' +
   '<link rel="stylesheet" href="https://cdn.example/style.css"></head>' +
   '<body><a href="/x?y=1">x</a><a href="https://other.com/p">o</a><form action="/go"></form><script>var a = location.href;</script>' +
-  '<script src="/app.js"></script><img src="/img"><img src="https://cdn.example/picture.png" style="background:url(https://cdn.example/bg.png)"></body></html>';
+  '<script src="/app.js"></script><img src="/img"><img src="https://cdn.example/picture.png" style="background:url(https://cdn.example/bg.png)">' +
+  '<img srcset="https://cdn.example/one.png 1x, /two.png 2x"></body></html>';
 const upstream = http.createServer((req, res) => {
   const p = req.url.split('?')[0]; hits[p] = (hits[p] || 0) + 1;
   const bodyChunks = []; req.on('data', c => bodyChunks.push(c));
@@ -95,6 +96,7 @@ function rq(port, p, { method = 'GET', headers = {}, body } = {}) {
     ok(r.text.includes('<script src="' + site + '/app.js">') && r.text.includes('<img src="' + site + '/img">'), 'root-relative script and image URLs are proxified');
     ok(r.text.includes('<img src="/~https:cdn.example/picture.png"'), 'external image URL is proxified');
     ok(r.text.includes('url(/~https:cdn.example/bg.png)'), 'inline CSS url() is proxified');
+    ok(r.text.includes('srcset="/~https:cdn.example/one.png 1x,/~https:127.0.0.1:' + UP + '/two.png 2x"'), 'srcset candidates are proxified');
     ok(!/content-security-policy/i.test(r.text), 'CSP meta stripped'); ok(!r.headers['content-security-policy'] && !r.headers['x-frame-options'], 'CSP/XFO headers stripped');
     ok(!r.headers['set-cookie'], 'real Set-Cookie never reaches the browser'); ok(!r.headers.etag, 'etag dropped on rewritten html');
     const sc = JSON.parse(r.headers['x-sl-sc']); eq(sc.length, 2, 'both cookies delivered in x-sl-sc'); ok(sc[1].includes('Expires=Wed, 21 Oct 2037'), 'cookie with comma in Expires survives'); }
