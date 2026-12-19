@@ -145,3 +145,10 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - Restricted direct CLI mode to loopback addresses. Network deployments should embed `createProxy()` and provide an authorization callback before exposing the listener.
 - Added unit and mock-upstream integration tests for cache variation, ETag lists/wildcards, and authorization on both HTTP and WebSocket requests.
 - Validation status: CI is configured to run `npm test` on Node 18, 20, and 22. Browser compatibility remains unverified; `client.js` and `sw.js` are still absent.
+
+
+### Added: project metadata, usage guide, and CI baseline
+- Added `package.json` with CommonJS package metadata, the Node.js 18+ engine requirement, and `start` / `test` scripts.
+- Added a GitHub Actions matrix to run the existing unit and local mock-upstream end-to-end suites on Node.js 18, 20, and 22.
+- Replaced the placeholder README with setup instructions, the current architecture and known limitations, and deployment security guidance.
+- Validation: the initial CI runs for the package scripts, README, and workflow completed successfully.
