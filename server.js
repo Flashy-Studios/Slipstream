@@ -79,12 +79,28 @@ const compressOnce = (enc, buf) => new Promise((ok, bad) => enc === 'br'
   : zlib.gzip(buf, { level: 6 }, (e, r) => e ? bad(e) : ok(r)));
 const text = (res, code, msg) => { if (res.headersSent) return res.destroy(); res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); res.end(msg); };
 
+// If-None-Match uses weak comparison for GET/HEAD. Preserve commas inside quoted tags.
+function etagMatches(header, etag) {
+  if (!header || !etag) return false;
+  const weak = value => value.trim().replace(/^W\//i, '');
+  return String(header).trim().split(/,(?=\s*(?:W\/)?")/).some(tag => tag.trim() === '*' || weak(tag) === weak(etag));
+}
+
 function createProxy(o = {}) {
-  const opt = Object.assign({ allowPrivate: false, cacheBytes: 64 << 20, maxRewriteBytes: 16 << 20, timeout: 30000, dir: __dirname, blockedPorts: [25, 465, 587] }, o);
+  const opt = Object.assign({ allowPrivate: false, cacheBytes: 64 << 20, maxRewriteBytes: 16 << 20, timeout: 30000,
+    maxSockets: 256, maxFreeSockets: 32, keepAliveMsecs: 1000, keepAliveTimeout: 5000, headersTimeout: 60000,
+    requestTimeout: 300000, maxRequestsPerSocket: 0, authorize: null, dir: __dirname, blockedPorts: [25, 465, 587] }, o);
+  if (opt.authorize !== null && typeof opt.authorize !== 'function') throw new TypeError('authorize must be a synchronous function');
+  const authorized = req => {
+    if (!opt.authorize) return true;
+    try { return opt.authorize(req) === true; } catch (e) { return false; }
+  };
   const lookup = opt.allowPrivate ? undefined : guardedLookup;
-  const agents = { 'http:': new http.Agent({ keepAlive: true, maxSockets: 256, maxFreeSockets: 32 }), 'https:': new https.Agent({ keepAlive: true, maxSockets: 256, maxFreeSockets: 32 }) };
+  const agentOptions = { keepAlive: true, maxSockets: opt.maxSockets,
+    maxFreeSockets: Math.min(opt.maxFreeSockets, opt.maxSockets), keepAliveMsecs: opt.keepAliveMsecs };
+  const agents = { 'http:': new http.Agent(agentOptions), 'https:': new https.Agent(agentOptions) };
   const cache = new LRU(opt.cacheBytes);
-  const stats = { requests: 0, cacheHits: 0, revalidated: 0, upstream: 0, rewrittenHtml: 0, rewrittenJs: 0 };
+  const stats = { requests: 0, denied: 0, cacheHits: 0, revalidated: 0, upstream: 0, rewrittenHtml: 0, rewrittenJs: 0 };
 
   /* static assets: one client bundle (core + client), precompressed once at startup */
   const rd = f => { try { return fs.readFileSync(path.join(opt.dir, f)); } catch (e) { return null; } };
@@ -138,7 +154,7 @@ function createProxy(o = {}) {
     const h = { 'content-type': e.type, etag: e.etag, vary: 'Accept-Encoding' };
     if (e.cc) h['cache-control'] = e.cc; if (e.expires) h.expires = e.expires; if (e.lm) h['last-modified'] = e.lm;
     const inm = req.headers['if-none-match'];
-    if (inm && inm.includes(e.etag)) { res.writeHead(304, h); return res.end(); }
+    if (etagMatches(inm, e.etag)) { res.writeHead(304, h); return res.end(); }
     const enc = pickEnc(req);
     let body = e.body;
     if (enc) {
@@ -150,6 +166,7 @@ function createProxy(o = {}) {
   }
 
   async function proxy(req, res, pathname, search) {
+    if (!authorized(req)) { stats.denied++; res.writeHead(401, { 'cache-control': 'no-store' }); return res.end('unauthorized'); }
     const dec = S.decode(pathname, search);
     if (!dec || /^wss?:/.test(dec)) return text(res, 404, 'bad target');
     let real; try { real = new URL(dec); } catch (e) { return text(res, 400, 'bad url'); }
@@ -258,7 +275,7 @@ function createProxy(o = {}) {
     }
     out.etag = etag;
     const inm = req.headers['if-none-match'];
-    if (inm && inm.includes(etag)) { delete out['content-type']; res.writeHead(304, out); return res.end(); }
+    if (etagMatches(inm, etag)) { delete out['content-type']; res.writeHead(304, out); return res.end(); }
     let payload = body;
     if (enc) { payload = await compressOnce(enc, body); out['content-encoding'] = enc; }
     out['content-length'] = payload.length;
@@ -266,6 +283,7 @@ function createProxy(o = {}) {
   }
 
   function upgrade(req, socket, head) {
+    if (!authorized(req)) { stats.denied++; socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
     const qi = req.url.indexOf('?');
     let pathname = qi < 0 ? req.url : req.url.slice(0, qi), params = new URLSearchParams(qi < 0 ? '' : req.url.slice(qi + 1));
     const slc = params.get('__slc'); params.delete('__slc');
@@ -303,6 +321,10 @@ function createProxy(o = {}) {
       return text(res, 404, 'slipstream');
     }).catch(() => text(res, 500, 'internal error'));
   });
+  server.keepAliveTimeout = opt.keepAliveTimeout;
+  server.headersTimeout = opt.headersTimeout;
+  server.requestTimeout = opt.requestTimeout;
+  server.maxRequestsPerSocket = opt.maxRequestsPerSocket;
   server.on('upgrade', upgrade);
   server.on('close', () => { agents['http:'].destroy(); agents['https:'].destroy(); });
   server.slStats = stats; server.slCache = cache; server.slBundleName = bundleName;
@@ -312,5 +334,11 @@ function createProxy(o = {}) {
 module.exports = { createProxy, isPrivate, LRU };
 if (require.main === module) {
   const port = +process.env.PORT || +process.argv[2] || 8080;
-  createProxy({ allowPrivate: process.env.ALLOW_PRIVATE === '1' }).listen(port, process.env.HOST || '127.0.0.1', () => console.log('slipstream listening on http://' + (process.env.HOST || '127.0.0.1') + ':' + port + '/~https:example.com/'));
+  const host = process.env.HOST || '127.0.0.1';
+  if (!['127.0.0.1', '::1', 'localhost'].includes(host.toLowerCase())) {
+    console.error('Slipstream CLI binds to loopback only. For a network deployment, embed createProxy() and provide an authorize callback.');
+    process.exitCode = 1;
+  } else {
+    createProxy({ allowPrivate: process.env.ALLOW_PRIVATE === '1' }).listen(port, host, () => console.log('slipstream listening on http://' + host + ':' + port + '/~https:example.com/'));
+  }
 }
