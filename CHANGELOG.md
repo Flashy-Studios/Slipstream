@@ -138,10 +138,10 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 
 
 ### Improved: cache isolation, conditional requests, and deployment controls
-- Updated the shared JavaScript cache policy: only \`Vary: Accept-Encoding\` is supported. \`Vary: Origin\` and every other request-header variation are now excluded from shared caching to prevent cross-origin representation reuse.
-- Added standards-aware \`If-None-Match\` matching for weak entity tags, comma-separated validator lists, and the wildcard \`*\`.
-- Added an optional synchronous \`authorize(req)\` callback to \`createProxy()'. It protects both ordinary proxy requests and WebSocket upgrades, fails closed when it throws or returns anything other than \`true\`, and increments \`slStats.denied\`.
+- Updated the shared JavaScript cache policy: only `Vary: Accept-Encoding` is supported. `Vary: Origin` and every other request-header variation are now excluded from shared caching to prevent cross-origin representation reuse.
+- Added standards-aware `If-None-Match` matching for weak entity tags, comma-separated validator lists, and the wildcard `*`.
+- Added an optional synchronous `authorize(req)` callback to `createProxy()`. It protects both ordinary proxy requests and WebSocket upgrades, fails closed when it throws or returns anything other than `true`, and increments `slStats.denied`.
 - Added configurable upstream agent pool sizes and HTTP server keep-alive/header/request timeout settings.
-- Restricted direct CLI mode to loopback addresses. Network deployments should embed \`createProxy()\` and provide an authorization callback before exposing the listener.
+- Restricted direct CLI mode to loopback addresses. Network deployments should embed `createProxy()` and provide an authorization callback before exposing the listener.
 - Added unit and mock-upstream integration tests for cache variation, ETag lists/wildcards, and authorization.
-- Validation status: CI is configured to run \`npm test\` on Node 18, 20, and 22. Browser compatibility remains unverified; \`client.js\` and \`sw.js\` are still absent.
+- Validation status: CI is configured to run `npm test` on Node 18, 20, and 22. Browser compatibility remains unverified; `client.js` and `sw.js` are still absent.
