@@ -175,3 +175,13 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - `sw.js`: construct fetches explicitly with a same-origin mode so navigation requests can be forwarded, and buffer non-GET/HEAD request bodies before forwarding.
 - `server.js`: precompress the shared core asset once at startup instead of recompressing it on each request.
 - Validation: changes are committed; a real-browser test is still required. No browser compatibility or universal-site support is claimed.
+
+
+### Browser integration hardening: resource routing, cookies, redirects, and validation
+- `core.js`: URL-encode common resource-bearing HTML attributes (including image, media, script, stylesheet, form, SVG, and object references), resolve relative URLs against the active document base, rewrite `srcset`, inline styles, style blocks, CSS `url()`, and CSS `@import`; honor the first valid `base href`. Secure-cookie handling now treats WSS as a secure transport.
+- `server.js`: rewrite `text/css` responses under the existing rewrite-size limit, update CSS rewrite statistics/ETags, precompress the shared core asset once at startup, make the first-run bootstrap resilient when storage/document body access is restricted, and derive WebSocket Origin from the originating proxied page when available.
+- `client.js`: provide a virtual location, per-upstream-origin Web Storage and page-cookie view, and URL mapping for `fetch`, XHR, WebSocket, History API, `window.open`, `sendBeacon`, and Worker URL construction. Proxied pages cannot replace the Slipstream service-worker registration.
+- `sw.js`: resolve same-origin root-relative requests with the controlled client's URL when Referer is absent; persist the cookie jar in IndexedDB; synchronize only matching page cookies; validate page-origin cookie writes; manually process redirects so each hop recalculates the applicable cookie header; remove internal `x-sl-sc` metadata before returning responses to page scripts.
+- Tests: expanded `test.js` and `e2e.js` for resource attributes, `srcset`, CSS, and base URLs; added `client.test.js` and `sw.test.js` mock-browser regression suites; added both to `npm test`.
+- Documentation: added the local browser smoke-test URL and described the remaining compatibility and origin-isolation limitations.
+- Validation: GitHub Actions passed on Node.js 18, 20, and 22. The run reported 71 core assertions, 18 page-runtime assertions, 11 service-worker assertions, and 135 end-to-end assertions, all passing. The optional WebSocket end-to-end test was skipped because the `ws` mock dependency was not available in the runner. No real-browser compatibility claim is made.
