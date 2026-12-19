@@ -13,8 +13,10 @@ const eq = (a, b, m) => ok(a === b, m + '\n    got:      ' + JSON.stringify(a) +
 const hits = {}, seen = {};
 const IMG = crypto.randomBytes(300 * 1024);
 const JS = 'var u = window.location.href; if (location.hash) {} var s = "location.href";';
-const PAGE = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'"><title>t</title></head>' +
-  '<body><a href="/x?y=1">x</a><a href="https://other.com/p">o</a><form action="/go"></form><script>var a = location.href;</script><script src="/app.js"></script><img src="/img"></body></html>';
+const PAGE = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'"><title>t</title>' +
+  '<link rel="stylesheet" href="https://cdn.example/style.css"></head>' +
+  '<body><a href="/x?y=1">x</a><a href="https://other.com/p">o</a><form action="/go"></form><script>var a = location.href;</script>' +
+  '<script src="/app.js"></script><img src="/img"><img src="https://cdn.example/picture.png" style="background:url(https://cdn.example/bg.png)"></body></html>';
 const upstream = http.createServer((req, res) => {
   const p = req.url.split('?')[0]; hits[p] = (hits[p] || 0) + 1;
   const bodyChunks = []; req.on('data', c => bodyChunks.push(c));
@@ -23,6 +25,7 @@ const upstream = http.createServer((req, res) => {
     switch (p) {
       case '/page': res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'gzip', 'content-security-policy': "default-src 'none'", 'x-frame-options': 'DENY', 'set-cookie': ['sid=abc; Path=/; HttpOnly', 't=1; Expires=Wed, 21 Oct 2037 07:28:00 GMT'], etag: '"pg"' }); return res.end(zlib.gzipSync(PAGE));
       case '/echo': res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ h: req.headers, m: req.method, u: req.url, b: Buffer.concat(bodyChunks).toString() }));
+      case '/style.css': res.writeHead(200, { 'content-type': 'text/css; charset=utf-8' }); return res.end('@font-face{src:url(https://cdn.example/font.woff2)} @import "https://cdn.example/extra.css";');
       case '/app.js': return js('max-age=60', { etag: '"v1"' });
       case '/vary-origin.js': return js('max-age=60', { etag: '"vo1"', vary: 'Origin' });
       case '/stale.js': return js('max-age=0', { etag: '"s1"' });
@@ -88,11 +91,18 @@ function rq(port, p, { method = 'GET', headers = {}, body } = {}) {
     ok(r.text.includes('<script src="/sl/' + proxy.slBundleName + '"></script>'), 'client bundle injected');
     ok(r.text.includes('<a href="' + site + '/x?y=1">'), 'root-relative link'); ok(r.text.includes('<a href="/~https:other.com/p">'), 'absolute link');
     ok(r.text.includes('<form action="' + site + '/go">'), 'form'); ok(r.text.includes('var a = __ssW(location).href;'), 'inline script');
-    ok(r.text.includes('<script src="/app.js">') && r.text.includes('<img src="/img">'), 'subresources left for the service worker');
+    ok(r.text.includes('<link rel="stylesheet" href="/~https:cdn.example/style.css">'), 'external stylesheet URL is proxified');
+    ok(r.text.includes('<script src="' + site + '/app.js">') && r.text.includes('<img src="' + site + '/img">'), 'root-relative script and image URLs are proxified');
+    ok(r.text.includes('<img src="/~https:cdn.example/picture.png"'), 'external image URL is proxified');
+    ok(r.text.includes('url(/~https:cdn.example/bg.png)'), 'inline CSS url() is proxified');
     ok(!/content-security-policy/i.test(r.text), 'CSP meta stripped'); ok(!r.headers['content-security-policy'] && !r.headers['x-frame-options'], 'CSP/XFO headers stripped');
     ok(!r.headers['set-cookie'], 'real Set-Cookie never reaches the browser'); ok(!r.headers.etag, 'etag dropped on rewritten html');
     const sc = JSON.parse(r.headers['x-sl-sc']); eq(sc.length, 2, 'both cookies delivered in x-sl-sc'); ok(sc[1].includes('Expires=Wed, 21 Oct 2037'), 'cookie with comma in Expires survives'); }
   { const r = await rq(PX, site + '/page', { headers: SL }); ok(!r.headers['content-encoding'] && r.text.includes(site + '/x?y=1'), 'identity when client accepts no encoding'); }
+  { const r = await rq(PX, site + '/style.css', { headers: SL });
+    ok(r.text.includes('url(/~https:cdn.example/font.woff2)'), 'external CSS url() is proxified');
+    ok(r.text.includes('@import "/~https:cdn.example/extra.css"'), 'external CSS @import is proxified');
+    eq(proxy.slStats.rewrittenCss, 1, 'CSS rewrite is counted'); }
   { const r = await rq(PX, site + '/utf8.html', { headers: SL }); ok(r.body.toString('utf8').includes('héllo ✓'), 'UTF-8 bytes preserved'); ok(r.text.includes(site + '/x'), 'rewritten alongside'); }
   { const r = await rq(PX, site + '/page', { method: 'HEAD', headers: { ...SL, 'accept-encoding': 'gzip' } }); eq(r.status, 200, 'HEAD ok'); eq(r.raw.length, 0, 'HEAD has no body'); ok(!r.headers['content-length'], 'HEAD does not advertise upstream length'); }
   { const r = await rq(PX, site + '/slow', { headers: { ...SL, 'accept-encoding': 'gzip' } });
