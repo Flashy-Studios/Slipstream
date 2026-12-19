@@ -65,6 +65,12 @@ async function main() {
         }
       });
     }
+    if (pathname.endsWith('/api/first')) {
+      return new Response('ok', {
+        status: 200,
+        headers: { 'x-sl-sc': JSON.stringify(['sid=abc; Path=/']) }
+      });
+    }
     return new Response('ok', { status: 200 });
   };
   const context = {
