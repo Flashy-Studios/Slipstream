@@ -168,3 +168,10 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - `e2e.js`: verifies the service-worker script, shared core endpoint, and page runtime bundle are served.
 - `README.md`: documents the new browser integration and its boundaries.
 - Validation: repository-level browser behavior remains unverified because the current test suite has no real browser. This milestone does not claim universal website compatibility; unrelated cross-origin requests and several browser APIs/resource types remain unsupported.
+
+
+### Follow-up fixes: browser request construction and storage installation
+- `client.js`: install site-partitioned Storage views with configurable Window properties instead of assigning to browser-defined read-only accessors.
+- `sw.js`: construct fetches explicitly with a same-origin mode so navigation requests can be forwarded, and buffer non-GET/HEAD request bodies before forwarding.
+- `server.js`: precompress the shared core asset once at startup instead of recompressing it on each request.
+- Validation: changes are committed; a real-browser test is still required. No browser compatibility or universal-site support is claimed.
