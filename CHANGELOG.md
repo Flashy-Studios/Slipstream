@@ -209,4 +209,5 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - `browser-ui.js`: use the shared browser profile store and unpartitioned per-window tab ID; make New Tab create a distinct tab record, tab selection update the active ID before navigation, and closing the active tab select a neighbor or create a replacement.
 - Regression coverage: `client.test.js` verifies browser profile data and the active tab ID survive site partition changes while ordinary site keys remain blocked from the bridge; `e2e.js` checks the shared-storage and tab lifecycle hooks are served.
 - Chromium reference reviewed: `TabStripModel` separates adding tab contents from changing the active selection. Slipstream applies that state separation without copying Chromium source.
+- `browser-ui.js`: activating the already-active tab is a no-op, and the current upstream URL retains its fragment when tab records are updated.
 - Validation: GitHub Actions pending for this commit. The repository has no real-browser automation in its current test suite, so visual click behavior still needs a manual browser smoke test.

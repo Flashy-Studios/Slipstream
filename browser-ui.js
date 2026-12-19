@@ -64,10 +64,14 @@
       try {
         if (window.SlipstreamClient && window.SlipstreamClient.decode) {
           const v = window.SlipstreamClient.decode(location.pathname, location.search);
-          if (v) return new URL(v).href;
+          if (v) {
+            const url = new URL(v);
+            url.hash = location.hash || '';
+            return url.href;
+          }
         }
-        const m = /^\/~(https?):([^/?#]+)(.*)$/.exec(location.pathname);
-        if (m) return m[1] + '://' + m[2] + (m[3] || '/') + location.search;
+        const m = /^\\/~(https?):([^/?#]+)(.*)$/.exec(location.pathname);
+        if (m) return m[1] + '://' + m[2] + (m[3] || '/') + location.search + location.hash;
       } catch (_) {}
       return '';
     }
@@ -256,7 +260,7 @@
       }
     }
     function activateTab(tab) {
-      if (!tab || !tab.id || !tab.url) return;
+      if (!tab || !tab.id || !tab.url || tab.id === currentTabId) return;
       currentTabId = tab.id;
       rememberTabId(tab.id);
       saveState();
