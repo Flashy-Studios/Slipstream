@@ -308,7 +308,15 @@ function createProxy(o = {}) {
     if (opt.blockedPorts.includes(+real.port)) return fail(403, 'Forbidden');
     const h = {};
     for (const k in req.headers) { if (k === 'cookie' || k === 'host' || k.startsWith('x-forwarded-') || k.startsWith('x-sl')) continue; h[k] = req.headers[k]; }
-    h.host = real.host; h.origin = real.origin; if (slc) h.cookie = slc;
+    let pageOrigin = null;
+    if (req.headers.referer) {
+      try {
+        const ref = new URL(req.headers.referer);
+        const decodedRef = S.decode(ref.pathname, ref.search);
+        if (decodedRef) pageOrigin = new URL(decodedRef).origin;
+      } catch (_) { /* Use the target origin when no proxy page referrer is available. */ }
+    }
+    h.host = real.host; h.origin = pageOrigin || real.origin; if (slc) h.cookie = slc;
     const ureq = (isHttps ? https : http).request({ protocol: real.protocol, hostname: hn, port: real.port || (isHttps ? 443 : 80), path: real.pathname + real.search, method: 'GET', headers: h, lookup, timeout: opt.timeout });
     ureq.on('error', e => fail(e.code === 'ESLBLOCK' ? 403 : 502, 'Bad Gateway'));
     ureq.on('timeout', () => ureq.destroy());
