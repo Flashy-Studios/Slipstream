@@ -101,6 +101,8 @@ console.log('cache policy');
   eq(S.fresh(H({ 'cache-control': 'no-store' })), null, 'no-store');
   eq(S.fresh(H({ 'cache-control': 'private, max-age=60' })), null, 'private is not shareable');
   eq(S.fresh(H({ 'cache-control': 'max-age=60', vary: 'Cookie' })), null, 'Vary: Cookie');
+  eq(S.fresh(H({ 'cache-control': 'max-age=60', vary: 'Origin' })), null, 'Vary: Origin is not safe for the shared cache');
+  eq(S.fresh(H({ 'cache-control': 'max-age=60', vary: 'Accept-Encoding, Origin' })), null, 'mixed Vary with Origin is not shared');
   ok(S.fresh(H({ 'cache-control': 'max-age=60', vary: 'Accept-Encoding' })).until > Date.now(), 'max-age, Vary: Accept-Encoding ok');
   ok(S.fresh(H({ etag: '"x"' })).et === '"x"', 'etag-only is revalidatable');
 }
