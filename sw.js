@@ -137,7 +137,7 @@ self.addEventListener('fetch', event => {
     const target = await mapRequest(event.request, event.clientId);
     if (!target) return fetch(event.request);
     await ensureReady();
-    const real = new URL(target);
+    const real = new URL(target, self.location.origin);
     const headers = new Headers(event.request.headers);
     headers.set('x-sl', '1');
     const cookie = jar.header(real);
