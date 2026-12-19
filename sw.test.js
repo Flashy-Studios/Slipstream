@@ -8,12 +8,17 @@ function makeIndexedDB() {
   const store = {
     get(key) {
       const req = {};
-      queueMicrotask(() => { req.result = records.get(key) || []; if (req.onsuccess) req.onsuccess(); });
+      queueMicrotask(() => {
+        req.result = records.get(key) || [];
+        if (req.onsuccess) req.onsuccess();
+      });
       return req;
     },
     put(value, key) { records.set(key, value); }
   };
   const db = {
+    objectStoreNames: { contains(name) { return name === 'jars'; } },
+    createObjectStore() { return store; },
     transaction() {
       const tx = { objectStore: () => store, close() {} };
       queueMicrotask(() => { if (tx.oncomplete) tx.oncomplete(); });
@@ -25,7 +30,6 @@ function makeIndexedDB() {
     open() {
       const request = { result: db };
       queueMicrotask(() => {
-        if (request.onupgradeneeded) request.onupgradeneeded();
         if (request.onsuccess) request.onsuccess();
       });
       return request;
