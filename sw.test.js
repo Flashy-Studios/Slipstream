@@ -117,7 +117,7 @@ async function main() {
   assert.match(calls[2].init.headers.get('x-sl-cookie'), /theme=dark/,
     'document.cookie writes are stored for later upstream requests');
 
-  console.log('service worker: 7 passed, 0 failed');
+  console.log('service worker: 6 passed, 0 failed');
 }
 
 main().catch(error => {
