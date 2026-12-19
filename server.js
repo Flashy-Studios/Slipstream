@@ -106,6 +106,7 @@ function createProxy(o = {}) {
   const rd = f => { try { return fs.readFileSync(path.join(opt.dir, f)); } catch (e) { return null; } };
   const pre = raw => raw && { raw, br: zlib.brotliCompressSync(raw, { params: { [C.BROTLI_PARAM_QUALITY]: 11, [C.BROTLI_PARAM_SIZE_HINT]: raw.length } }), gz: zlib.gzipSync(raw, { level: 9 }) };
   const coreSrc = rd('core.js'), clientSrc = rd('client.js');
+  const coreAsset = pre(coreSrc);
   const bundle = pre(Buffer.concat([coreSrc, Buffer.from('\n'), clientSrc || Buffer.alloc(0)]));
   const bundleName = 'c.' + crypto.createHash('sha1').update(bundle.raw).digest('hex').slice(0, 10) + '.js';
   const sw = pre(rd('sw.js'));
@@ -322,7 +323,7 @@ function createProxy(o = {}) {
     Promise.resolve().then(() => {
       if (pathname.startsWith('/~')) return proxy(req, res, pathname, search);
       if (pathname === '/sl/' + bundleName) return sendStatic(req, res, bundle, 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
-      if (pathname === '/sl/core.js') return sendStatic(req, res, pre(coreSrc), 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
+      if (pathname === '/sl/core.js') return sendStatic(req, res, coreAsset, 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
       if (pathname === '/sl/sw.js') return sendStatic(req, res, sw, 'application/javascript; charset=utf-8', 'no-cache');
       return text(res, 404, 'slipstream');
     }).catch(() => text(res, 500, 'internal error'));
