@@ -96,7 +96,7 @@ function rq(port, p, { method = 'GET', headers = {}, body } = {}) {
     ok(r.text.includes('<script src="' + site + '/app.js">') && r.text.includes('<img src="' + site + '/img">'), 'root-relative script and image URLs are proxified');
     ok(r.text.includes('<img src="/~https:cdn.example/picture.png"'), 'external image URL is proxified');
     ok(r.text.includes('url(/~https:cdn.example/bg.png)'), 'inline CSS url() is proxified');
-    ok(r.text.includes('srcset="/~https:cdn.example/one.png 1x,/~https:127.0.0.1:' + UP + '/two.png 2x"'), 'srcset candidates are proxified');
+    ok(r.text.includes('srcset="/~https:cdn.example/one.png 1x,/~http:127.0.0.1:' + UP + '/two.png 2x"'), 'srcset candidates are proxified');
     ok(!/content-security-policy/i.test(r.text), 'CSP meta stripped'); ok(!r.headers['content-security-policy'] && !r.headers['x-frame-options'], 'CSP/XFO headers stripped');
     ok(!r.headers['set-cookie'], 'real Set-Cookie never reaches the browser'); ok(!r.headers.etag, 'etag dropped on rewritten html');
     const sc = JSON.parse(r.headers['x-sl-sc']); eq(sc.length, 2, 'both cookies delivered in x-sl-sc'); ok(sc[1].includes('Expires=Wed, 21 Oct 2037'), 'cookie with comma in Expires survives'); }
