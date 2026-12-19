@@ -327,7 +327,7 @@ class Jar {
       if (dom !== host && (!host.endsWith('.' + dom) || !dom.includes('.'))) return false;
       c.domain = dom; c.hostOnly = false;
     } else c.domain = host;
-    if (c.secure && url.protocol !== 'https:') return false;
+    if (c.secure && url.protocol !== 'https:' && url.protocol !== 'wss:') return false;
     if (c.path[0] !== '/') { const d = url.pathname, k = d.lastIndexOf('/'); c.path = k > 0 ? d.slice(0, k) : '/'; }
     c.exp = maxAge !== null ? (maxAge <= 0 ? 1 : now + maxAge * 1000) : expires !== null ? expires : 0;
     const key = c.domain + '\n' + c.path + '\n' + c.name;
@@ -336,7 +336,7 @@ class Jar {
     return true;
   }
   header(url, now = Date.now(), forScript = false) {
-    const host = url.hostname.toLowerCase(), path = url.pathname || '/', https = url.protocol === 'https:', list = [];
+    const host = url.hostname.toLowerCase(), path = url.pathname || '/', https = url.protocol === 'https:' || url.protocol === 'wss:', list = [];
     for (const [key, c] of this.m) {
       if (c.exp && c.exp <= now) { this.m.delete(key); continue; }
       if ((c.secure && !https) || (forScript && c.httpOnly)) continue;
