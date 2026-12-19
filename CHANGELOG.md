@@ -127,3 +127,11 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
   Most relevant: "Slipstream" is a QUIC-based DNS tunnel transport used by censorship-circumvention tools (slipgate, SlipNet, slipstream-rust-deploy).
   Others: a deprecated cloud-management product "SlipStream", Brandwatch's `slipstream-actions`, a `Slipstream-Remote` project, and a VS Code extension named Slipstream.
 - Recommendation recorded: keep "Slipstream" as the project name, but use a distinguishing repo/package name (for example `slipstream-web-proxy`) and check npm availability before publishing.
+
+
+### Repository cleanup: filename normalization
+- Renamed `Core.js` to `core.js`, `Server.js` to `server.js`, and `Test.js` to `test.js`.
+- Renamed `Changelog.md` to `CHANGELOG.md` to use the conventional all-caps changelog filename.
+- Kept `e2e.js` and `README.md` unchanged.
+- The lowercase JavaScript filenames now match the existing `require('./core.js')` and `require('./server.js')` references, avoiding case-sensitive path failures on Linux.
+- File contents were preserved during the renames. Runtime tests have not been rerun as part of this repository cleanup.
