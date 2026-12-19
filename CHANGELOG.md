@@ -159,3 +159,12 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - `e2e.js`: add a regression test proving a blocked destination port is rejected on a WebSocket upgrade.
 - `README.md`: document the request flow, clarify that HTTP and WebSocket traffic share one Node.js listener, and distinguish the current URL-addressed web-proxy design from a conventional host-mapped reverse proxy.
 - Validation: changes are committed to `main`; GitHub Actions must execute the updated regression suite before this patch can be called tested. No real-browser compatibility claim is made.
+
+
+### Added: initial browser runtime and service worker integration
+- Added `client.js`: creates the virtual Location shim used by the existing JavaScript rewriter, partitions local/session storage by proxied site origin, and maps History API URLs back into the Slipstream URL format.
+- Added `sw.js`: registers request handling for the Slipstream origin, maps root-relative requests against the current proxied page, attaches the proxy marker and site cookie jar, and persists the simplified jar in IndexedDB.
+- `server.js`: serves the shared `core.js` module at `/sl/core.js` so the service worker can import the same URL codec and cookie implementation.
+- `e2e.js`: verifies the service-worker script, shared core endpoint, and page runtime bundle are served.
+- `README.md`: documents the new browser integration and its boundaries.
+- Validation: repository-level browser behavior remains unverified because the current test suite has no real browser. This milestone does not claim universal website compatibility; unrelated cross-origin requests and several browser APIs/resource types remain unsupported.
