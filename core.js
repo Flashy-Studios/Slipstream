@@ -83,7 +83,12 @@ function fixAttrs(name, s, c) {
     const k = n.toLowerCase();
     let nv = v;
     if (k === 'href') {
-      if (name === 'a' || name === 'area' || name === 'base' || name === 'link' || name === 'image' || name === 'use') nv = px(v, c);
+      if (name === 'a' || name === 'area' || name === 'base' || name === 'link' || name === 'image' || name === 'use') {
+        nv = px(v, c);
+        if (name === 'base') {
+          try { c.base = new URL(v, c.base).href; } catch (_) { /* Keep the prior base URL. */ }
+        }
+      }
     } else if (k === 'action' || k === 'formaction') nv = px(v, c);
     else if (k === 'src') {
       nv = px(v, c);
