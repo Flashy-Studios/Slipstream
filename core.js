@@ -85,8 +85,8 @@ function fixAttrs(name, s, c) {
     if (k === 'href') {
       if (name === 'a' || name === 'area' || name === 'base' || name === 'link' || name === 'image' || name === 'use') {
         nv = px(v, c);
-        if (name === 'base') {
-          try { c.base = new URL(v, c.base).href; } catch (_) { /* Keep the prior base URL. */ }
+        if (name === 'base' && !c.baseSet) {
+          try { c.base = new URL(v, c.base).href; c.baseSet = true; } catch (_) { /* Keep the prior base URL. */ }
         }
       }
     } else if (k === 'action' || k === 'formaction') nv = px(v, c);
@@ -107,8 +107,8 @@ function fixAttrs(name, s, c) {
 }
 
 function htmlRewriter(o) {
-  const B = new URL(o.base), ctx = { base: B.href };
-  const head = o.head || '', js = o.js || (x => x), css = o.css || (x => rewriteCSS(x, B.href));
+  const B = new URL(o.base), ctx = { base: B.href, baseSet: false };
+  const head = o.head || '', js = o.js || (x => x), css = o.css || (x => rewriteCSS(x, ctx.base));
   let buf = '', raw = null, pend = !!head;
 
   function startTag(m) {
