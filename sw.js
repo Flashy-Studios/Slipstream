@@ -159,6 +159,7 @@ self.addEventListener('fetch', event => {
 
     const response = await fetch(target, init);
     const setCookies = response.headers.get('x-sl-sc');
+    let outward = response;
     if (setCookies) {
       try {
         const rows = JSON.parse(setCookies);
@@ -167,8 +168,23 @@ self.addEventListener('fetch', event => {
           await saveJar();
         }
       } catch (_) { /* Ignore malformed cookie metadata. */ }
+
+      // Never expose the internal cookie transport header to proxied page scripts.
+      const cleanHeaders = new Headers(response.headers);
+      cleanHeaders.delete('x-sl-sc');
+      try {
+        const body = [204, 205, 304].includes(response.status) ? null : response.body;
+        outward = new Response(body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: cleanHeaders
+        });
+        for (const key of ['url', 'redirected', 'type']) {
+          try { Object.defineProperty(outward, key, { configurable: true, value: response[key] }); } catch (_) {}
+        }
+      } catch (_) { outward = response; }
     }
     await notifyClient(event.resultingClientId || event.clientId, real);
-    return response;
+    return outward;
   })());
 });
