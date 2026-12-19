@@ -28,7 +28,7 @@ const b2s = s => { try { return decodeURIComponent(escape(s)); } catch (e) { ret
    decode/encode pass is needed. It only touches what a service worker cannot intercept:
    navigations (a/area/form/iframe/frame), <base>, meta refresh, SRI, CSP/referrer metas and inline
    <script>. Subresources (img/script/link/css) are NOT rewritten: the service worker maps them. */
-const TARGET = new Set(['a', 'area', 'form', 'iframe', 'frame', 'base', 'meta', 'link', 'script']);
+const TARGET = new Set(['a', 'area', 'form', 'iframe', 'frame', 'base', 'meta', 'link', 'script', 'img', 'source', 'video', 'audio', 'track', 'embed', 'object', 'input', 'button', 'image', 'use']);
 const RAWS = { script: /<\/script(?=[\s\/>])/gi, style: /<\/style(?=[\s\/>])/gi, textarea: /<\/textarea(?=[\s\/>])/gi, title: /<\/title(?=[\s\/>])/gi };
 const ATTR = /([^\s"'>\/=]+)(?:(\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 const JS_TYPE = /^(?:|module|(?:text|application)\/(?:x-)?(?:java|ecma)script)$/i;
@@ -36,9 +36,23 @@ const TAGRE = /<([a-zA-Z][^\s\/>]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/y;
 const CHARSET = /charset\s*=|http-equiv\s*=\s*["']?\s*content-type/i;
 
 function px(v, c) {
-  const t = v.trim(), c0 = t.charCodeAt(0);
-  if (c0 === 47) return t.charCodeAt(1) === 47 ? P + c.proto + t.slice(2) : c.site + t;
-  return (c0 === 104 || c0 === 72) && /^https?:\/\//i.test(t) ? P + t.replace('://', ':') : v;
+  const t = v.trim();
+  if (!t || /^(?:#|data:|blob:|javascript:|mailto:|tel:|about:|sms:)/i.test(t)) return v;
+  const mapped = encode(t, c.base);
+  if (!mapped) return v;
+  const left = v.slice(0, v.indexOf(t)), right = v.slice(v.indexOf(t) + t.length);
+  return left + mapped + right;
+}
+
+function rewriteCSS(src, base) {
+  const rewrite = value => px(value, { base });
+  let out = String(src).replace(/url\(\s*(?:(["'])(.*?)\1|([^)]*?))\s*\)/gi, (all, quote, quoted, bare) => {
+    const value = quote !== undefined ? quoted : bare.trim();
+    const mapped = rewrite(value);
+    return 'url(' + (quote || '') + mapped + (quote || '') + ')';
+  });
+  out = out.replace(/(@import\s+)(["'])(.*?)\2/gi, (all, prefix, quote, value) => prefix + quote + rewrite(value) + quote);
+  return out;
 }
 
 function fixAttrs(name, s, c) {
@@ -52,9 +66,14 @@ function fixAttrs(name, s, c) {
     if (v === undefined) return m;
     const k = n.toLowerCase();
     let nv = v;
-    if (k === 'href') { if (name === 'a' || name === 'area' || name === 'base') nv = px(v, c); }
-    else if (k === 'action') { if (name === 'form') nv = px(v, c); }
-    else if (k === 'src') { if (name === 'iframe' || name === 'frame') nv = px(v, c); else if (name === 'script') hasSrc = true; }
+    if (k === 'href') {
+      if (name === 'a' || name === 'area' || name === 'base' || name === 'link' || name === 'image' || name === 'use') nv = px(v, c);
+    } else if (k === 'action' || k === 'formaction') nv = px(v, c);
+    else if (k === 'src') {
+      nv = px(v, c);
+      if (name === 'script') hasSrc = true;
+    } else if (k === 'poster' || k === 'data' || k === 'cite' || k === 'background' || k === 'xlink:href') nv = px(v, c);
+    else if (k === 'style') nv = rewriteCSS(v, c.base);
     else if (k === 'integrity') { if (name === 'script' || name === 'link') return ''; }
     else if (k === 'type') { if (name === 'script') isJS = JS_TYPE.test(v.trim()); }
     else if (k === 'content') { if (refresh) nv = v.replace(/(;\s*url\s*=\s*['"]?)(\S+)/i, (_, a, u) => a + px(u, c)); }
@@ -66,8 +85,8 @@ function fixAttrs(name, s, c) {
 }
 
 function htmlRewriter(o) {
-  const B = new URL(o.base), ctx = { site: P + B.protocol + B.host, proto: B.protocol };
-  const head = o.head || '', js = o.js || (x => x);
+  const B = new URL(o.base), ctx = { base: B.href };
+  const head = o.head || '', js = o.js || (x => x), css = o.css || (x => rewriteCSS(x, B.href));
   let buf = '', raw = null, pend = !!head;
 
   function startTag(m) {
@@ -83,7 +102,7 @@ function htmlRewriter(o) {
       tag = '<' + m[1] + r.attrs + '>';
       rw = r.rw;
     }
-    if (RAWS[name]) raw = { name, re: RAWS[name], rw, scan: 0 };
+    if (RAWS[name]) raw = { name, re: RAWS[name], rewrite: name === 'script' && rw ? js : name === 'style' ? css : null, scan: 0 };
     return pre + tag + post;
   }
 
@@ -94,9 +113,9 @@ function htmlRewriter(o) {
       if (raw) {
         raw.re.lastIndex = Math.max(pos, raw.scan);
         const m = raw.re.exec(buf);
-        if (m) { const b = buf.slice(pos, m.index); out += raw.rw ? js(b) : b; pos = m.index; raw = null; continue; }
+        if (m) { const b = buf.slice(pos, m.index); out += raw.rewrite ? raw.rewrite(b) : b; pos = m.index; raw = null; continue; }
         if (final) { out += buf.slice(pos); pos = n; break; }
-        if (raw.rw) { raw.scan = Math.max(pos, n - 10); break; }
+        if (raw.rewrite) { raw.scan = Math.max(pos, n - 10); break; }
         const keep = n - (raw.name.length + 3);
         if (keep > pos) { out += buf.slice(pos, keep); pos = keep; }
         break;
@@ -365,6 +384,6 @@ function makeLocation(env) {
   return L;
 }
 
-const api = { P, decode, encode, siteOf, s2b, b2s, htmlRewriter, scanJS, rewriteJS, Jar, fresh, makeStore, makeLocation };
+const api = { P, decode, encode, siteOf, s2b, b2s, htmlRewriter, scanJS, rewriteJS, rewriteCSS, Jar, fresh, makeStore, makeLocation };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else G.Slip = api;
 })(typeof self !== 'undefined' ? self : globalThis);
