@@ -135,59 +135,123 @@ self.addEventListener('message', event => {
     } catch (_) { /* Ignore invalid message payloads. */ }
   })());
 });
-self.addEventListener('fetch', event => {
-  event.respondWith((async () => {
-    const target = await mapRequest(event.request, event.clientId);
-    if (!target) return fetch(event.request);
-    await ensureReady();
-    const real = new URL(target, self.location.origin);
-    const headers = new Headers(event.request.headers);
+function cleanCookieMetadata(response) {
+  if (!response.headers.has('x-sl-sc')) return response;
+  const headers = new Headers(response.headers);
+  headers.delete('x-sl-sc');
+  try {
+    const body = [204, 205, 304].includes(response.status) ? null : response.body;
+    const clean = new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers
+    });
+    for (const key of ['url', 'redirected', 'type']) {
+      try { Object.defineProperty(clean, key, { configurable: true, value: response[key] }); } catch (_) {}
+    }
+    return clean;
+  } catch (_) { return response; }
+}
+
+async function absorbCookies(response, real) {
+  const setCookies = response.headers.get('x-sl-sc');
+  if (!setCookies) return;
+  try {
+    const rows = JSON.parse(setCookies);
+    if (Array.isArray(rows)) {
+      for (const item of rows) if (typeof item === 'string') jar.add(item, real);
+      await saveJar();
+    }
+  } catch (_) { /* Ignore malformed cookie metadata. */ }
+}
+
+async function fetchProxyTarget(target, request, event) {
+  let next = target;
+  let method = request.method;
+  let body = null;
+  if (method !== 'GET' && method !== 'HEAD') body = await request.clone().arrayBuffer();
+  const originalHeaders = new Headers(request.headers);
+
+  for (let redirects = 0; redirects <= 20; redirects++) {
+    const proxyURL = new URL(next, self.location.origin);
+    const decoded = Slip.decode(proxyURL.pathname, proxyURL.search);
+    if (!decoded) throw new TypeError('Invalid Slipstream redirect target');
+    const real = new URL(decoded);
+    const headers = new Headers(originalHeaders);
     headers.set('x-sl', '1');
     const cookie = jar.header(real);
     if (cookie) headers.set('x-sl-cookie', cookie);
     else headers.delete('x-sl-cookie');
 
     const init = {
-      method: event.request.method,
+      method,
       headers,
       mode: 'same-origin',
       credentials: 'omit',
-      cache: event.request.cache,
-      redirect: event.request.mode === 'navigate' ? 'follow' : event.request.redirect,
-      referrerPolicy: event.request.referrerPolicy
+      cache: request.cache,
+      redirect: 'manual',
+      referrerPolicy: request.referrerPolicy
     };
-    if (event.request.method !== 'GET' && event.request.method !== 'HEAD') {
-      init.body = await event.request.clone().arrayBuffer();
+    if (body !== null && method !== 'GET' && method !== 'HEAD') init.body = body;
+
+    const response = await fetch(next, init);
+    await absorbCookies(response, real);
+    const location = response.headers.get('location');
+    const redirect = [301, 302, 303, 307, 308].includes(response.status) && location;
+
+    // Navigations must return the redirect to the browser so the next navigation
+    // is dispatched through this worker with a fresh cookie lookup.
+    if (!redirect || request.mode === 'navigate' || request.redirect === 'manual') {
+      await notifyClient(event.resultingClientId || event.clientId, real);
+      return cleanCookieMetadata(response);
+    }
+    if (request.redirect === 'error') {
+      if (response.body) await response.body.cancel().catch(() => {});
+      throw new TypeError('The request was redirected but redirect mode is error');
+    }
+    if (redirects === 20) {
+      if (response.body) await response.body.cancel().catch(() => {});
+      return new Response('Too many upstream redirects', {
+        status: 508,
+        headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }
+      });
     }
 
-    const response = await fetch(target, init);
-    const setCookies = response.headers.get('x-sl-sc');
-    let outward = response;
-    if (setCookies) {
-      try {
-        const rows = JSON.parse(setCookies);
-        if (Array.isArray(rows)) {
-          for (const item of rows) if (typeof item === 'string') jar.add(item, real);
-          await saveJar();
-        }
-      } catch (_) { /* Ignore malformed cookie metadata. */ }
-
-      // Never expose the internal cookie transport header to proxied page scripts.
-      const cleanHeaders = new Headers(response.headers);
-      cleanHeaders.delete('x-sl-sc');
-      try {
-        const body = [204, 205, 304].includes(response.status) ? null : response.body;
-        outward = new Response(body, {
-          status: response.status,
-          statusText: response.statusText,
-          headers: cleanHeaders
-        });
-        for (const key of ['url', 'redirected', 'type']) {
-          try { Object.defineProperty(outward, key, { configurable: true, value: response[key] }); } catch (_) {}
-        }
-      } catch (_) { outward = response; }
+    let nextURL;
+    try { nextURL = new URL(location, proxyURL); } catch (_) {
+      await notifyClient(event.resultingClientId || event.clientId, real);
+      return cleanCookieMetadata(response);
     }
-    await notifyClient(event.resultingClientId || event.clientId, real);
-    return outward;
+    const nextDecoded = Slip.decode(nextURL.pathname, nextURL.search);
+    if (!nextDecoded) {
+      await notifyClient(event.resultingClientId || event.clientId, real);
+      return cleanCookieMetadata(response);
+    }
+    const nextReal = new URL(nextDecoded);
+    const changedOrigin = nextReal.origin !== real.origin;
+    if ((response.status === 303 && method !== 'HEAD') ||
+        ((response.status === 301 || response.status === 302) && method === 'POST')) {
+      method = 'GET';
+      body = null;
+      originalHeaders.delete('content-length');
+      originalHeaders.delete('content-type');
+      originalHeaders.delete('content-encoding');
+    }
+    if (changedOrigin) {
+      originalHeaders.delete('authorization');
+      originalHeaders.delete('proxy-authorization');
+    }
+    if (response.body) await response.body.cancel().catch(() => {});
+    next = nextURL.href;
+  }
+  throw new TypeError('Redirect processing failed');
+}
+
+self.addEventListener('fetch', event => {
+  event.respondWith((async () => {
+    const target = await mapRequest(event.request, event.clientId);
+    if (!target) return fetch(event.request);
+    await ensureReady();
+    return fetchProxyTarget(target, event.request, event);
   })());
 });
