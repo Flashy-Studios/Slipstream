@@ -107,10 +107,12 @@ function createProxy(o = {}) {
   const pre = raw => raw && { raw, br: zlib.brotliCompressSync(raw, { params: { [C.BROTLI_PARAM_QUALITY]: 11, [C.BROTLI_PARAM_SIZE_HINT]: raw.length } }), gz: zlib.gzipSync(raw, { level: 9 }) };
   const coreSrc = rd('core.js'), clientSrc = rd('client.js');
   const coreAsset = pre(coreSrc);
+  const browserPage = pre(rd('browser.html'));
+  const browserUI = pre(rd('browser-ui.js'));
   const bundle = pre(Buffer.concat([coreSrc, Buffer.from('\n'), clientSrc || Buffer.alloc(0)]));
   const bundleName = 'c.' + crypto.createHash('sha1').update(bundle.raw).digest('hex').slice(0, 10) + '.js';
   const sw = pre(rd('sw.js'));
-  const HEAD = '<script src="/sl/' + bundleName + '"></script>';
+  const HEAD = '<script src="/sl/' + bundleName + '"></script><script src="/sl/browser-ui.js"></script>';
   const BOOT = '<!doctype html><meta charset=utf-8><title>Slipstream setup</title><noscript>JavaScript is required.</noscript><script>' +
     '(function(){function show(m){var b=document.body;if(!b){b=document.createElement("body");document.documentElement.appendChild(b)}b.textContent=m}' +
     'var k="sl_try",n=0;try{n=+sessionStorage.getItem(k)||0}catch(e){}' +
@@ -210,6 +212,11 @@ function createProxy(o = {}) {
 
   async function onResponse(req, res, real, key, ent, ures) {
     const st = ures.statusCode, uh = ures.headers;
+    if (req.headers['x-sl-view-source'] === '1') {
+      const rawHeaders = respHeaders(uh, real, null);
+      res.writeHead(st, rawHeaders);
+      return pipeline(ures, res, noop);
+    }
     if (st === 304 && ent) {                                         // our revalidation succeeded
       stats.revalidated++;
       const g = { get: k => uh[k] || (k === 'cache-control' ? ent.cc : k === 'expires' ? ent.expires : k === 'etag' ? ent.uet : k === 'last-modified' ? ent.lm : undefined) };
@@ -337,9 +344,11 @@ function createProxy(o = {}) {
     const u = req.url, qi = u.indexOf('?'), pathname = qi < 0 ? u : u.slice(0, qi), search = qi < 0 ? '' : u.slice(qi);
     Promise.resolve().then(() => {
       if (pathname.startsWith('/~')) return proxy(req, res, pathname, search);
+      if (pathname === '/' || pathname === '/browser' || pathname === '/sl/browser') return sendStatic(req, res, browserPage, 'text/html; charset=utf-8', 'no-store');
       if (pathname === '/sl/' + bundleName) return sendStatic(req, res, bundle, 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
       if (pathname === '/sl/core.js') return sendStatic(req, res, coreAsset, 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
       if (pathname === '/sl/sw.js') return sendStatic(req, res, sw, 'application/javascript; charset=utf-8', 'no-cache');
+      if (pathname === '/sl/browser-ui.js') return sendStatic(req, res, browserUI, 'application/javascript; charset=utf-8', 'no-cache');
       return text(res, 404, 'slipstream');
     }).catch(() => text(res, 500, 'internal error'));
   });
