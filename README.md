@@ -1,6 +1,6 @@
 # Slipstream
 
-Slipstream is a reusable Node.js HTTP(S) proxy engine. It is a library/server component, not a hosted proxy website.
+Slipstream is a self-hosted search-and-proxy interface built on a reusable Node.js HTTP(S) proxy engine.
 
 ## Status
 
@@ -86,7 +86,7 @@ The proxy can make requests to arbitrary public HTTP(S) destinations. That is a 
 - `server.js` serves `/sl/core.js` for the service worker to import. The HTML bootstrap registers `/sl/sw.js` at the origin root.
 - Browser behavior still needs real-browser testing. In particular, this first version does not transparently intercept unrelated cross-origin requests, does not rewrite every resource-bearing HTML/CSS construct, and does not guarantee compatibility with every website.
 
-## Slipstream browser-style interface
+## Slipstream search workspace and interface
 
 The server includes a Slipstream-branded search workspace. Open `http://127.0.0.1:8080/`; choose Settings from the three-dot menu to open the standalone settings page at `/sl/settings`.
 
@@ -103,7 +103,7 @@ Included UI features:
 
 Keyboard shortcuts in the Slipstream shell: `Ctrl+L` address bar, `Ctrl+T` New Tab, `Ctrl+H` history, `Ctrl+U` source, and `Ctrl+Shift+I` inspector.
 
-This interface borrows familiar interaction patterns from Chromium; it is not a 1:1 copy of Chromium source code and does not turn a web page into a native browser. It cannot create or manage the host browser's real tabs, install Chrome Web Store extensions, expose the full Chrome DevTools debugger, or control Chrome's V8/WebAssembly feature flags. The simulated tab/profile data uses the current site's partitioned browser storage, so it is not a single synchronized profile across all upstream sites. App extensions are trusted user-provided snippets, not general Chrome extensions; only install code you trust.
+This interface borrows familiar interaction patterns from Chromium; it is not a 1:1 copy of Chromium source code and does not turn a web page into a native browser. It cannot create or manage the host browser's real tabs, install Chrome Web Store extensions, expose the full Chrome DevTools debugger, or control Chrome's V8/WebAssembly feature flags. Slipstream's own profile metadata uses a shared browser-profile namespace, while upstream websites' localStorage and sessionStorage remain partitioned by site. App extensions are trusted user-provided snippets, not general Chrome extensions; only install code you trust.
 
 ## Current limitations
 

@@ -220,4 +220,10 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - `browser-ui.js`: the three-dot menu and home shortcut now open the standalone settings route; search inputs use the selected built-in or custom provider.
 - `server.js`: serves the settings page and its JavaScript/CSS assets at service-worker-safe `/sl/settings*` routes, with `/settings` as a direct page alias.
 - `e2e.js`: added route and content checks for the settings page, script, stylesheet, custom provider controls, and menu integration. `package.json`: adds a syntax check for `settings.js`.
-- Validation: GitHub Actions pending. The current automated suite checks route delivery and client-side settings wiring; visual browser behavior still needs a manual smoke test.
+- Validation: GitHub Actions run [#50549955318](https://github.com/Flashy-Studios/Slipstream/actions/runs/50549955318) passed on Node.js 18, 20, and 22: 71 core, 27 client, 11 service-worker, and 155 end-to-end assertions (264 total), 0 failures. The suite validates route delivery and settings wiring; visual browser interactions still need a manual smoke test.
+
+### Documentation follow-up: search workspace and profile storage
+- `README.md`: describe Slipstream as a self-hosted search-and-proxy interface and correct the profile-storage note: Slipstream settings/tab metadata are shared within the browser profile namespace, while upstream sites' own Web Storage remains site-partitioned.
+- `browser.html`: set the homepage title to `Slipstream Search`.
+- `e2e.js`: also verify the direct `/settings` alias.
+- Validation: the settings implementation's Node 18/20/22 matrix passed before this documentation/test-alias follow-up; CI for this commit will verify the alias regression assertion.
