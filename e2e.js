@@ -12,6 +12,7 @@ const eq = (a, b, m) => ok(a === b, m + '\n    got:      ' + JSON.stringify(a) +
 /* ---------- mock upstream ---------- */
 const hits = {}, seen = {};
 const IMG = crypto.randomBytes(300 * 1024);
+const WASM = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
 const JS = 'var u = window.location.href; if (location.hash) {} var s = "location.href";';
 const PAGE = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'"><title>t</title>' +
   '<link rel="stylesheet" href="https://cdn.example/style.css"></head>' +
@@ -27,6 +28,7 @@ const upstream = http.createServer((req, res) => {
       case '/page': res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'gzip', 'content-security-policy': "default-src 'none'", 'x-frame-options': 'DENY', 'set-cookie': ['sid=abc; Path=/; HttpOnly', 't=1; Expires=Wed, 21 Oct 2037 07:28:00 GMT'], etag: '"pg"' }); return res.end(zlib.gzipSync(PAGE));
       case '/echo': res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ h: req.headers, m: req.method, u: req.url, b: Buffer.concat(bodyChunks).toString() }));
       case '/style.css': res.writeHead(200, { 'content-type': 'text/css; charset=utf-8' }); return res.end('@font-face{src:url(https://cdn.example/font.woff2)} @import "https://cdn.example/extra.css";');
+      case '/tiny.wasm': res.writeHead(200, { 'content-type': 'application/wasm', 'content-length': WASM.length }); return res.end(WASM);
       case '/app.js': return js('max-age=60', { etag: '"v1"' });
       case '/vary-origin.js': return js('max-age=60', { etag: '"vo1"', vary: 'Origin' });
       case '/stale.js': return js('max-age=0', { etag: '"s1"' });
@@ -147,6 +149,9 @@ function rq(port, p, { method = 'GET', headers = {}, body } = {}) {
     eq(c.status, 304, 'If-None-Match wildcard is supported'); }
 
   console.log('passthrough');
+  { const r = await rq(PX, site + '/tiny.wasm', { headers: SL });
+    ok(r.raw.equals(WASM), 'WebAssembly module bytes pass through unchanged');
+    eq(r.headers['content-type'], 'application/wasm', 'WebAssembly MIME type preserved'); }
   { const r = await rq(PX, site + '/img', { headers: { ...SL, 'accept-encoding': 'br, gzip' } }); ok(r.raw.equals(IMG), 'binary byte-identical'); eq(+r.headers['content-length'], IMG.length, 'content-length preserved'); ok(!r.headers['content-encoding'] && !r.headers['x-sl-warn'], 'untouched'); }
   { const r = await rq(PX, site + '/img', { headers: { ...SL, range: 'bytes=0-99' } }); eq(r.status, 206, 'range -> 206'); eq(r.raw.length, 100, '100 bytes'); ok(r.raw.equals(IMG.subarray(0, 100)), 'correct slice'); ok(/bytes 0-99/.test(r.headers['content-range']), 'content-range kept'); }
   { const r = await rq(PX, site + '/img', { headers: { ...SL, 'if-none-match': 'W/"i1"' } }); eq(r.status, 304, 'upstream 304 relayed'); }
