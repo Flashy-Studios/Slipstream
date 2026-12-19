@@ -92,7 +92,9 @@ async function main() {
     return event.responsePromise;
   }
 
-  await dispatchFetch('/api/first');
+  const firstResponse = await dispatchFetch('/api/first');
+  assert.equal(firstResponse.headers.get('x-sl-sc'), null,
+    'internal cookie transport header is not exposed to page JavaScript');
   assert.equal(calls[0].url, '/~https:example.com/api/first',
     'client URL maps root-relative request even when referrer is empty');
   assert.equal(calls[0].init.headers.get('x-sl'), '1',
@@ -117,7 +119,7 @@ async function main() {
   assert.match(calls[2].init.headers.get('x-sl-cookie'), /theme=dark/,
     'document.cookie writes are stored for later upstream requests');
 
-  console.log('service worker: 6 passed, 0 failed');
+  console.log('service worker: 7 passed, 0 failed');
 }
 
 main().catch(error => {
