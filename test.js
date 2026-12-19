@@ -50,7 +50,7 @@ has('<base href="/~https:example.com/app/">', 'base rewritten');
 has('<a href="/~https:example.com/x?y=1">', 'root-relative anchor');
 has("<a href='/~https:other.com/p'>", 'absolute anchor, single quotes preserved');
 has('<a href="/~https:cdn.com/z">', 'protocol-relative anchor');
-has('<a href=rel>', 'relative anchor untouched');
+has('<a href=/~https:example.com/dir/rel>', 'relative anchor resolved against page URL');
 has('<form action="/~https:example.com/go">', 'form action');
 has('<iframe src="/~https:example.com/f">', 'iframe src');
 has('content="0; url=/~https:example.com/next"', 'meta refresh');
@@ -59,7 +59,7 @@ has('{"location":"x"}', 'JSON script untouched');
 has('<a href=\'/no\'>', 'style content untouched');
 has('<textarea><a href="/ta"></textarea>', 'textarea content untouched');
 has('<!-- <a href="/c"> -->', 'comment untouched');
-has('<img src="/i.png">', 'subresources are NOT rewritten (service worker maps them)');
+has('<img src="/~https:example.com/i.png">', 'root-relative image URL is proxified');
 
 // Chunk-split invariance: every 2-way split, then 200 random multi-way splits
 let bad = 0;
@@ -76,6 +76,15 @@ ok(rbad === 0, 'random multi-way split invariance: ' + rbad + ' of 200 differ');
 // head with no meta charset, and with nothing at all
 ok(rw('<html><head><title>x</title></head></html>').startsWith('<html><head><!--H--><title>'), 'head injected before first real tag when no charset meta');
 ok(rw('plain text').length > 0, 'does not throw on non-markup input');
+
+/* ---------- CSS URL rewriting ---------- */
+console.log('CSS rewriting');
+{
+  const css = S.rewriteCSS('a{background:url(../img/a.png)} @import "https://cdn.example/a.css";', 'https://example.com/css/site.css');
+  ok(css.includes('url(/~https:example.com/img/a.png)'), 'relative CSS url() resolves against stylesheet URL');
+  ok(css.includes('@import "/~https:cdn.example/a.css"'), 'absolute CSS @import is proxified');
+  ok(S.rewriteCSS('a{background:url(data:image/png;base64,abc)}', 'https://example.com/a.css').includes('data:image/png;base64,abc'), 'data URLs remain unchanged');
+}
 
 /* ---------- cookie jar ---------- */
 console.log('cookies');
