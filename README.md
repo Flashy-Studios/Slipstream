@@ -86,6 +86,22 @@ The proxy can make requests to arbitrary public HTTP(S) destinations. That is a 
 - `server.js` serves `/sl/core.js` for the service worker to import. The HTML bootstrap registers `/sl/sw.js` at the origin root.
 - Browser behavior still needs real-browser testing. In particular, this first version does not transparently intercept unrelated cross-origin requests, does not rewrite every resource-bearing HTML/CSS construct, and does not guarantee compatibility with every website.
 
+## Slipstream browser-style interface
+
+The server now includes a Chrome-inspired browser shell with Slipstream branding. Open `http://127.0.0.1:8080/` or `/sl/browser` after starting the server.
+
+Included UI features:
+- Tab strip, omnibox/address bar, back/forward/reload, bookmarks, history, New Tab shortcuts, and settings.
+- Custom right-click menu with View page source and Inspect.
+- View Source fetches upstream content through a dedicated raw-response path, without Slipstream's HTML/JavaScript/CSS rewrite stage.
+- Inspect shows a selected element's DOM path, attributes, a limited DOM tree, and selected computed CSS properties.
+- An app-level extension manager for user-authored CSS/JavaScript snippets scoped to matching proxied hostnames.
+- JavaScript and WebAssembly capability information from the host browser. The proxy leaves `application/wasm` module bytes untouched.
+
+Keyboard shortcuts in the Slipstream shell: `Ctrl+L` address bar, `Ctrl+T` New Tab, `Ctrl+H` history, `Ctrl+U` source, and `Ctrl+Shift+I` inspector.
+
+This interface borrows familiar interaction patterns from Chromium; it is not a 1:1 copy of Chromium source code and does not turn a web page into a native browser. It cannot create or manage the host browser's real tabs, install Chrome Web Store extensions, expose the full Chrome DevTools debugger, or control Chrome's V8/WebAssembly feature flags. The simulated tab/profile data uses the current site's partitioned browser storage, so it is not a single synchronized profile across all upstream sites. App extensions are trusted user-provided snippets, not general Chrome extensions; only install code you trust.
+
 ## Current limitations
 
 - The JavaScript and CSS rewriters are heuristic, not full parsers. Complex applications may use syntax or resource types that are not handled.
@@ -98,9 +114,10 @@ The proxy can make requests to arbitrary public HTTP(S) destinations. That is a 
 ## Project files
 
 - `core.js` — URL codec, HTML rewriting, JavaScript tokenization/rewriting, cookie and storage helpers.
-- `server.js` — Node HTTP server, upstream transport, response handling, compression, cache, and WebSocket tunnel.
+- `server.js` — Node HTTP server, upstream transport, response handling, compression, cache, WebSocket tunnel, and browser UI routes.
 - `client.js` — page-side virtual Location, storage partitioning, and History API integration.
 - `sw.js` — same-origin service-worker request mapping and cookie persistence.
+- `browser.html` / `browser-ui.js` — Slipstream-branded browser shell, New Tab page, omnibox, tab strip, app extensions, context menu, source viewer, and DOM inspector.
 - `test.js` — core tests.
 - `e2e.js` — local end-to-end tests.
 - `CHANGELOG.md` — implementation history and known gaps.
