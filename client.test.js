@@ -39,6 +39,9 @@ async function main() {
   class FakeWebSocket {
     constructor(url, protocols) { this.url = url; this.protocols = protocols; }
   }
+  class FakeWorker {
+    constructor(url, options) { this.url = url; this.options = options; }
+  }
   const doc = {};
   const win = {
     Slip: S,
@@ -50,6 +53,7 @@ async function main() {
     URL,
     XMLHttpRequest: FakeXHR,
     WebSocket: FakeWebSocket,
+    Worker: FakeWorker,
     navigator: {
       serviceWorker,
       sendBeacon(url, data) { beaconCalls.push({ url, data }); return true; }
@@ -95,6 +99,17 @@ async function main() {
   doc.cookie = 'sid=abc; Path=/';
   assert.match(doc.cookie, /sid=abc/, 'document.cookie reads the page cookie jar');
   assert.equal(sentMessages.at(-1).type, 'sl:set-cookie', 'document.cookie writes persist through the service worker');
+  const wsWithCookie = new win.WebSocket('/socket');
+  assert.equal(new URL(wsWithCookie.url).searchParams.get('__slc'), 'sid=abc',
+    'visible same-site cookies are forwarded to the WebSocket tunnel');
+  const worker = new win.Worker('/worker.js', { type: 'module' });
+  assert.equal(worker.url, 'http://proxy.test/~https:example.com/worker.js',
+    'Worker script URLs are mapped through Slipstream');
+  await assert.rejects(
+    win.navigator.serviceWorker.register('/site-worker.js'),
+    error => error && error.name === 'SecurityError',
+    'proxied sites cannot replace Slipstream service worker registration'
+  );
 
   win.history.pushState({}, '', '/next');
   assert.equal(win.history.last.url, '/~https:example.com/next',
@@ -115,7 +130,7 @@ async function main() {
   assert.equal(win.localStorage.getItem('key'), null,
     'Web Storage is isolated by proxied site origin');
 
-  console.log('client runtime: 15 passed, 0 failed');
+  console.log('client runtime: 19 passed, 0 failed');
 }
 
 main().catch(error => {
