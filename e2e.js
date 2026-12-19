@@ -78,7 +78,9 @@ function rq(port, p, { method = 'GET', headers = {}, body } = {}) {
   const jsOut = 'var u = window.__sl.href; if (__ssW(location).hash) {} var s = "location.href";';
 
   console.log('static + bootstrap');
-  { const r = await rq(PX, '/'); eq(r.status, 404, 'root is not a website'); }
+  { const r = await rq(PX, '/'); eq(r.status, 200, 'root serves Slipstream new tab'); ok(r.text.includes('data-slipstream-home="true"'), 'new tab app entry served'); }
+  { const r = await rq(PX, '/sl/browser'); eq(r.status, 200, 'service-worker-safe new tab route'); }
+  { const r = await rq(PX, '/sl/browser-ui.js'); eq(r.status, 200, 'browser UI script served'); ok(r.text.includes('Slipstream') && r.text.includes('renderInspector'), 'browser UI contains Slipstream shell and inspector'); }
   { const r = await rq(PX, '/sl/' + proxy.slBundleName, { headers: { 'accept-encoding': 'br' } });
     eq(r.status, 200, 'bundle served'); ok(/immutable/.test(r.headers['cache-control']), 'bundle immutable'); eq(r.headers['content-encoding'], 'br', 'bundle precompressed br'); ok(r.text.includes('makeLocation'), 'bundle contains core'); }
   { const r = await rq(PX, '/sl/sw.js'); eq(r.status, 200, 'service worker served'); ok(r.text.includes("importScripts('/sl/core.js')"), 'service worker imports shared core'); }
@@ -90,6 +92,7 @@ function rq(port, p, { method = 'GET', headers = {}, body } = {}) {
   { const r = await rq(PX, site + '/page', { headers: { ...SL, 'accept-encoding': 'br, gzip' } });
     eq(r.status, 200, 'status'); eq(r.headers['content-encoding'], 'br', 'recompressed with br'); ok(!r.headers['content-length'], 'no stale content-length');
     ok(r.text.includes('<script src="/sl/' + proxy.slBundleName + '"></script>'), 'client bundle injected');
+    ok(r.text.includes('<script src="/sl/browser-ui.js"></script>'), 'browser chrome shell injected into proxied page');
     ok(r.text.includes('<a href="' + site + '/x?y=1">'), 'root-relative link'); ok(r.text.includes('<a href="/~https:other.com/p">'), 'absolute link');
     ok(r.text.includes('<form action="' + site + '/go">'), 'form'); ok(r.text.includes('var a = __ssW(location).href;'), 'inline script');
     ok(r.text.includes('<link rel="stylesheet" href="/~https:cdn.example/style.css">'), 'external stylesheet URL is proxified');
@@ -100,6 +103,9 @@ function rq(port, p, { method = 'GET', headers = {}, body } = {}) {
     ok(!/content-security-policy/i.test(r.text), 'CSP meta stripped'); ok(!r.headers['content-security-policy'] && !r.headers['x-frame-options'], 'CSP/XFO headers stripped');
     ok(!r.headers['set-cookie'], 'real Set-Cookie never reaches the browser'); ok(!r.headers.etag, 'etag dropped on rewritten html');
     const sc = JSON.parse(r.headers['x-sl-sc']); eq(sc.length, 2, 'both cookies delivered in x-sl-sc'); ok(sc[1].includes('Expires=Wed, 21 Oct 2037'), 'cookie with comma in Expires survives'); }
+  { const r = await rq(PX, site + '/page', { headers: { ...SL, 'x-sl-view-source': '1' } });
+    eq(r.status, 200, 'view-source request status'); ok(r.text.includes('<img src="/img">'), 'view-source returns upstream HTML without URL rewriting');
+    ok(!r.text.includes('/sl/browser-ui.js'), 'view-source omits injected browser UI'); }
   { const r = await rq(PX, site + '/page', { headers: SL }); ok(!r.headers['content-encoding'] && r.text.includes(site + '/x?y=1'), 'identity when client accepts no encoding'); }
   { const r = await rq(PX, site + '/style.css', { headers: SL });
     ok(r.text.includes('url(/~https:cdn.example/font.woff2)'), 'external CSS url() is proxified');
