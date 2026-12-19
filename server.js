@@ -322,6 +322,7 @@ function createProxy(o = {}) {
     Promise.resolve().then(() => {
       if (pathname.startsWith('/~')) return proxy(req, res, pathname, search);
       if (pathname === '/sl/' + bundleName) return sendStatic(req, res, bundle, 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
+      if (pathname === '/sl/core.js') return sendStatic(req, res, pre(coreSrc), 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
       if (pathname === '/sl/sw.js') return sendStatic(req, res, sw, 'application/javascript; charset=utf-8', 'no-cache');
       return text(res, 404, 'slipstream');
     }).catch(() => text(res, 500, 'internal error'));
