@@ -88,6 +88,9 @@ async function main() {
   assert.equal(ws.url, 'ws://proxy.test/~wss:socket.example.test/live',
     'WebSocket uses the local tunnel endpoint while retaining the upstream WSS scheme');
   assert.deepEqual(ws.protocols, ['chat']);
+  const relativeWS = new win.WebSocket('/socket');
+  assert.equal(relativeWS.url, 'ws://proxy.test/~wss:example.com/socket',
+    'relative WebSocket URLs are encoded with the upstream ws scheme');
 
   doc.cookie = 'sid=abc; Path=/';
   assert.match(doc.cookie, /sid=abc/, 'document.cookie reads the page cookie jar');
@@ -112,7 +115,7 @@ async function main() {
   assert.equal(win.localStorage.getItem('key'), null,
     'Web Storage is isolated by proxied site origin');
 
-  console.log('client runtime: 14 passed, 0 failed');
+  console.log('client runtime: 15 passed, 0 failed');
 }
 
 main().catch(error => {
