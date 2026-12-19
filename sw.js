@@ -126,6 +126,9 @@ self.addEventListener('message', event => {
     try {
       const url = new URL(data.url);
       if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+      const sourceURL = event.source && event.source.url ? new URL(event.source.url) : null;
+      const sourceReal = sourceURL && Slip.decode(sourceURL.pathname, sourceURL.search);
+      if (!sourceReal || new URL(sourceReal).origin !== url.origin) return;
       jar.add(data.value, url, Date.now(), true);
       await saveJar();
       if (event.source && event.source.id) await notifyClient(event.source.id, url);
