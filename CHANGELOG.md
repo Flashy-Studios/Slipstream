@@ -210,5 +210,5 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - Regression coverage: `client.test.js` verifies browser profile data and the active tab ID survive site partition changes while ordinary site keys remain blocked from the bridge; `e2e.js` checks the shared-storage and tab lifecycle hooks are served.
 - Chromium reference reviewed: `TabStripModel` separates adding tab contents from changing the active selection. Slipstream applies that state separation without copying Chromium source.
 - `browser-ui.js`: activating the already-active tab is a no-op, and the current upstream URL retains its fragment when tab records are updated.
-- Follow-up review correction: the fallback URL-matching regular expression now uses the correct single escaped slash; `node --check browser-ui.js` in CI will verify the final script parses.
-- Validation: GitHub Actions pending for this commit. The repository has no real-browser automation in its current test suite, so visual click behavior still needs a manual browser smoke test.
+- Follow-up review correction: the fallback URL-matching regular expression uses the correct single escaped slash; `node --check browser-ui.js` passed in CI.
+- Validation: GitHub Actions run [#50549005328](https://github.com/Flashy-Studios/Slipstream/actions/runs/50549005328) passed on Node.js 18, 20, and 22: 71 core, 27 client, 11 service-worker, and 147 end-to-end assertions (256 total), 0 failures. The suite does not automate real-browser clicks, so visual/native interaction still needs a manual browser smoke test.
