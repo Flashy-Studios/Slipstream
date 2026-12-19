@@ -24,6 +24,7 @@ const upstream = http.createServer((req, res) => {
       case '/page': res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'gzip', 'content-security-policy': "default-src 'none'", 'x-frame-options': 'DENY', 'set-cookie': ['sid=abc; Path=/; HttpOnly', 't=1; Expires=Wed, 21 Oct 2037 07:28:00 GMT'], etag: '"pg"' }); return res.end(zlib.gzipSync(PAGE));
       case '/echo': res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ h: req.headers, m: req.method, u: req.url, b: Buffer.concat(bodyChunks).toString() }));
       case '/app.js': return js('max-age=60', { etag: '"v1"' });
+      case '/vary-origin.js': return js('max-age=60', { etag: '"vo1"', vary: 'Origin' });
       case '/stale.js': return js('max-age=0', { etag: '"s1"' });
       case '/c1.js': return js('max-age=60', { etag: '"c1"' });
       case '/c2.js': return js('public, max-age=60', { etag: '"c2"' });
@@ -116,6 +117,14 @@ function rq(port, p, { method = 'GET', headers = {}, body } = {}) {
   { await rq(PX, site + '/priv.js', { headers: SL }); await rq(PX, site + '/priv.js', { headers: SL }); eq(hits['/priv.js'], 2, 'private is never shared'); }
   { const a = await rq(PX, site + '/nocache.js', { headers: SL }), b = await rq(PX, site + '/nocache.js', { headers: { ...SL, 'if-none-match': a.headers.etag } });
     eq(hits['/nocache.js'], 2, 'no validators/no freshness: not cached'); eq(b.status, 304, 'but still 304s the browser when the rewritten bytes are identical'); }
+  { await rq(PX, site + '/vary-origin.js', { headers: { ...SL, origin: 'https://one.example' } });
+    await rq(PX, site + '/vary-origin.js', { headers: { ...SL, origin: 'https://two.example' } });
+    eq(hits['/vary-origin.js'], 2, 'Vary: Origin responses are never shared across origins'); }
+  { const a = await rq(PX, site + '/app.js', { headers: SL });
+    const b = await rq(PX, site + '/app.js', { headers: { ...SL, 'if-none-match': '"unrelated", ' + a.headers.etag } });
+    eq(b.status, 304, 'If-None-Match lists use weak comparison');
+    const c = await rq(PX, site + '/app.js', { headers: { ...SL, 'if-none-match': '*' } });
+    eq(c.status, 304, 'If-None-Match wildcard is supported'); }
 
   console.log('passthrough');
   { const r = await rq(PX, site + '/img', { headers: { ...SL, 'accept-encoding': 'br, gzip' } }); ok(r.raw.equals(IMG), 'binary byte-identical'); eq(+r.headers['content-length'], IMG.length, 'content-length preserved'); ok(!r.headers['content-encoding'] && !r.headers['x-sl-warn'], 'untouched'); }
@@ -131,6 +140,14 @@ function rq(port, p, { method = 'GET', headers = {}, body } = {}) {
     const t = await rq(P2, site + '/hang', { headers: SL }); eq(t.status, 504, 'hung upstream -> 504'); ok(t.ms < 1500, 'within timeout (' + t.ms + ' ms)');
     const x = await rq(P2, '/~http:127.0.0.1:1/', { headers: SL }); eq(x.status, 502, 'refused connection -> 502');
     p2.close(); }
+  { const gated = createProxy({ allowPrivate: true, authorize: req => req.headers['x-sl-proxy-key'] === 'test-secret' });
+    await new Promise(r => gated.listen(0, '127.0.0.1', r)); const G = gated.address().port;
+    const before = hits['/echo'] || 0;
+    const denied = await rq(G, site + '/echo', { headers: SL }); eq(denied.status, 401, 'authorization callback rejects missing key');
+    eq(hits['/echo'] || 0, before, 'unauthorized request never reaches upstream');
+    const allowed = await rq(G, site + '/echo', { headers: { ...SL, 'x-sl-proxy-key': 'test-secret' } }); eq(allowed.status, 200, 'authorization callback accepts valid key');
+    const upstreamHeaders = JSON.parse(allowed.text).h; ok(!upstreamHeaders['x-sl-proxy-key'], 'proxy credential is not forwarded upstream');
+    eq(gated.slStats.denied, 1, 'denied requests counted'); gated.close(); }
   { const b = createProxy({ allowPrivate: false }); await new Promise(r => b.listen(0, '127.0.0.1', r)); const B = b.address().port;
     for (const t of ['127.0.0.1:' + UP, 'localhost:' + UP, '[::1]:' + UP, '169.254.169.254', '10.0.0.1', '192.168.1.1', '[::ffff:127.0.0.1]', '2130706433', '0x7f.1', '[fd00::1]'])
       eq((await rq(B, '/~http:' + t + '/', { headers: SL })).status, 403, 'blocked: ' + t);
