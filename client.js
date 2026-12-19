@@ -50,9 +50,16 @@
 
   try {
     const prefix = () => '__sl:' + siteKey() + ':';
-    if (g.localStorage) g.localStorage = S.makeStore(g.localStorage, prefix);
-    if (g.sessionStorage) g.sessionStorage = S.makeStore(g.sessionStorage, prefix);
-  } catch (_) { /* Storage may be disabled by the browser or deployment policy. */ }
+    const local = g.localStorage, session = g.sessionStorage;
+    if (local) {
+      const view = S.makeStore(local, prefix);
+      Object.defineProperty(g, 'localStorage', { configurable: true, get: () => view });
+    }
+    if (session) {
+      const view = S.makeStore(session, prefix);
+      Object.defineProperty(g, 'sessionStorage', { configurable: true, get: () => view });
+    }
+  } catch (_) { /* Storage may be disabled or locked by the browser. */ }
 
   for (const method of ['pushState', 'replaceState']) {
     const original = g.history && g.history[method];
