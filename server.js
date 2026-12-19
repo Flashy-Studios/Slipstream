@@ -111,11 +111,15 @@ function createProxy(o = {}) {
   const bundleName = 'c.' + crypto.createHash('sha1').update(bundle.raw).digest('hex').slice(0, 10) + '.js';
   const sw = pre(rd('sw.js'));
   const HEAD = '<script src="/sl/' + bundleName + '"></script>';
-  const BOOT = '<!doctype html><meta charset=utf-8><title>Loading</title><noscript>JavaScript is required.</noscript><script>' +
-    '(function(){var k="sl_try",n=+sessionStorage.getItem(k)||0;if(!navigator.serviceWorker){document.body.textContent="Service workers unavailable (needs https or localhost).";return}' +
-    'if(n>2){document.body.textContent="Service worker failed to take control.";return}sessionStorage.setItem(k,n+1);' +
-    'navigator.serviceWorker.register("/sl/sw.js",{scope:"/"}).then(function(){return navigator.serviceWorker.ready}).then(function(){sessionStorage.removeItem(k);location.reload()})' +
-    '.catch(function(e){document.body.textContent="Service worker error: "+e})})()</script>';
+  const BOOT = '<!doctype html><meta charset=utf-8><title>Slipstream setup</title><noscript>JavaScript is required.</noscript><script>' +
+    '(function(){function show(m){var b=document.body;if(!b){b=document.createElement("body");document.documentElement.appendChild(b)}b.textContent=m}' +
+    'var k="sl_try",n=0;try{n=+sessionStorage.getItem(k)||0}catch(e){}' +
+    'if(!navigator.serviceWorker){show("Slipstream requires service-worker support and HTTPS (localhost is allowed).");return}' +
+    'if(n>2){show("Slipstream could not activate its service worker. Check the deployment and reload.");return}' +
+    'try{sessionStorage.setItem(k,n+1)}catch(e){}' +
+    'navigator.serviceWorker.register("/sl/sw.js",{scope:"/"}).then(function(){return navigator.serviceWorker.ready})' +
+    '.then(function(){try{sessionStorage.removeItem(k)}catch(e){}location.reload()})' +
+    '.catch(function(e){show("Slipstream service-worker setup failed: "+e)})})()</script>';
 
   function sendStatic(req, res, a, type, cc) {
     if (!a) return text(res, 404, 'not found');
