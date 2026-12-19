@@ -289,10 +289,15 @@ function createProxy(o = {}) {
     const slc = params.get('__slc'); params.delete('__slc');
     const q = params.toString(), dec = S.decode(pathname, q ? '?' + q : '');
     const fail = (c, m) => { socket.end('HTTP/1.1 ' + c + ' ' + m + '\r\nConnection: close\r\n\r\n'); };
+    if (req.method !== 'GET' || String(req.headers.upgrade || '').toLowerCase() !== 'websocket' ||
+        !String(req.headers.connection || '').toLowerCase().split(',').some(v => v.trim() === 'upgrade'))
+      return fail(400, 'Bad Request');
     if (!dec || !/^wss?:/.test(dec)) return fail(404, 'Not Found');
     let real; try { real = new URL(dec.replace(/^ws/, 'http')); } catch (e) { return fail(400, 'Bad Request'); }
+    if (real.protocol !== 'http:' && real.protocol !== 'https:') return fail(400, 'Bad Request');
     const hn = real.hostname.replace(/^\[|\]$/g, ''), isHttps = real.protocol === 'https:';
     if (!opt.allowPrivate && net.isIP(hn) && isPrivate(hn)) return fail(403, 'Forbidden');
+    if (opt.blockedPorts.includes(+real.port)) return fail(403, 'Forbidden');
     const h = {};
     for (const k in req.headers) { if (k === 'cookie' || k === 'host' || k.startsWith('x-forwarded-') || k.startsWith('x-sl')) continue; h[k] = req.headers[k]; }
     h.host = real.host; h.origin = real.origin; if (slc) h.cookie = slc;
