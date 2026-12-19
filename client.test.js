@@ -63,8 +63,26 @@ async function main() {
     parent: { postMessage(value, origin) { frameMessages.push({ value, origin }); } },
     addEventListener(type, handler) { this[type]=handler; },
     history: {
-      pushState(state, title, url) { this.last = { state, title, url }; },
-      replaceState(state, title, url) { this.last = { state, title, url }; }
+      pushState(state, title, url) {
+        this.last = { state, title, url };
+        if (url != null) {
+          const next = new URL(url, pageLocation.href);
+          pageLocation.href = next.href;
+          pageLocation.pathname = next.pathname;
+          pageLocation.search = next.search;
+          pageLocation.hash = next.hash;
+        }
+      },
+      replaceState(state, title, url) {
+        this.last = { state, title, url };
+        if (url != null) {
+          const next = new URL(url, pageLocation.href);
+          pageLocation.href = next.href;
+          pageLocation.pathname = next.pathname;
+          pageLocation.search = next.search;
+          pageLocation.hash = next.hash;
+        }
+      }
     },
     fetch(input, init) {
       fetchCalls.push({ url: input instanceof Request ? input.url : String(input), init });

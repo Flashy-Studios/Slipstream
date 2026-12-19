@@ -235,4 +235,8 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - `client.js`: route `window.open()` into the active viewer and notify the shell when proxied pages use History API navigation.
 - `server.js`: stop reinjecting the full browser UI into every proxied HTML response; only the page runtime is injected. Extend freshness-aware transformed-asset caching to CSS as well as JavaScript, keeping existing privacy, cookie, authorization, and range safeguards.
 - Regression coverage: `test.js` checks navigation targets; `client.test.js` checks SPA history notifications and popup routing; `e2e.js` checks the in-page shell, embedded Settings, and no duplicate UI injection.
-- Validation: GitHub Actions pending. These changes remove identified overhead, but no like-for-like Scramjet benchmark has been run; no speedup ratio is claimed.
+- Validation: the first GitHub Actions run caught an inaccurate fake-History test fixture; the fixture correction is included in the follow-up commit. No like-for-like Scramjet benchmark has been run, so no speedup ratio is claimed.
+
+### Test fixture correction: SPA History API notifications
+- `client.test.js`: fake `pushState` / `replaceState` now update the mock Location like a browser, so the parent-frame URL notification assertion checks the transitioned URL.
+- Validation: GitHub Actions pending for this test-fixture correction.
