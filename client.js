@@ -1,19 +1,58 @@
 /* Slipstream page runtime.
- * Intended for an explicitly configured, authorized Slipstream deployment.
- * The service worker handles same-origin proxy requests; this file supplies the
- * virtual Location and per-site Web Storage compatibility layer.
+ * Maps page-origin URL APIs into this explicitly configured Slipstream deployment.
+ * The proxy server remains responsible for authorization and upstream safety.
  */
 (function (g) {
   'use strict';
   if (!g.Slip || g.SlipstreamClient) return;
   const S = g.Slip;
+  const native = {
+    fetch: g.fetch,
+    open: g.open,
+    XHROpen: g.XMLHttpRequest && g.XMLHttpRequest.prototype.open,
+    WebSocket: g.WebSocket,
+    sendBeacon: g.navigator && g.navigator.sendBeacon
+  };
+
   const decodeCurrent = () => S.decode(g.location.pathname, g.location.search);
   const current = () => decodeCurrent() || g.location.href;
   const siteKey = () => {
     try { return new URL(current()).origin; }
     catch (_) { return 'invalid'; }
   };
-  const encodeTarget = value => S.encode(String(value), current()) || String(value);
+
+  // Translate either an ordinary web URL or an already-proxied URL. Same-origin
+  // /~ and /sl paths are already in Slipstream's namespace and must not be encoded twice.
+  function mapURL(value, websocket) {
+    const raw = value && typeof value === 'object' && 'url' in value ? value.url : String(value);
+    if (/^(?:data:|blob:|javascript:|mailto:|tel:|about:)/i.test(raw)) return raw;
+    let browserURL;
+    try { browserURL = new URL(raw, g.location.href); } catch (_) { return raw; }
+    let mapped;
+    if (browserURL.origin === g.location.origin &&
+        (browserURL.pathname.startsWith('/~') || browserURL.pathname.startsWith('/sl/'))) {
+      mapped = browserURL;
+    } else {
+      let real;
+      try { real = new URL(raw, current()); } catch (_) { return raw; }
+      if (websocket) {
+        if (real.protocol === 'http:') real.protocol = 'ws:';
+        else if (real.protocol === 'https:') real.protocol = 'wss:';
+        if (real.protocol !== 'ws:' && real.protocol !== 'wss:') return raw;
+      }
+      const encoded = S.encode(real.href, current());
+      if (!encoded) return raw;
+      mapped = new URL(encoded, g.location.origin);
+    }
+    if (websocket) mapped.protocol = g.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return mapped.href;
+  }
+  const encodeTarget = value => {
+    const mapped = mapURL(value, false);
+    const u = new URL(mapped, g.location.href);
+    return u.pathname + u.search + u.hash;
+  };
+
   const virtualLocation = S.makeLocation({
     href: current,
     go(url, replace) {
@@ -29,8 +68,8 @@
     reload() { g.location.reload(); }
   });
 
-  // The core rewriter changes window.location/document.location to .__sl.
-  // Preserve ordinary objects' own or inherited location values.
+  // The core's tokenizer rewrites object.location to object.__sl. This accessor
+  // returns the virtual location for Window/Document and preserves other objects.
   try {
     if (!Object.prototype.hasOwnProperty.call(Object.prototype, '__sl')) {
       Object.defineProperty(Object.prototype, '__sl', {
@@ -39,15 +78,27 @@
           if (this === g || this === g.document) return virtualLocation;
           return this != null && 'location' in Object(this)
             ? Reflect.get(this, 'location') : undefined;
+        },
+        set(value) {
+          if (this === g || this === g.document) virtualLocation.href = value;
+          else if (this != null) Reflect.set(this, 'location', value);
         }
       });
     }
-  } catch (_) { /* A hardened page may prohibit prototype extensions. */ }
-  g.__ssW = function (value) {
-    return value === g.location || value === g.document.location
-      ? virtualLocation : value;
-  };
+    Object.defineProperty(g, '__sl', {
+      configurable: true,
+      get: () => virtualLocation,
+      set: value => { virtualLocation.href = value; }
+    });
+    Object.defineProperty(g.document, '__sl', {
+      configurable: true,
+      get: () => virtualLocation,
+      set: value => { virtualLocation.href = value; }
+    });
+  } catch (_) { /* Hardened pages may prohibit prototype or Window properties. */ }
+  g.__ssW = value => value === g.location || value === g.document.location ? virtualLocation : value;
 
+  // Partition Web Storage because all proxied sites share the proxy's browser origin.
   try {
     const prefix = () => '__sl:' + siteKey() + ':';
     const local = g.localStorage, session = g.sessionStorage;
@@ -59,22 +110,99 @@
       const view = S.makeStore(session, prefix);
       Object.defineProperty(g, 'sessionStorage', { configurable: true, get: () => view });
     }
-  } catch (_) { /* Storage may be disabled or locked by the browser. */ }
+  } catch (_) { /* Storage may be disabled or locked by browser policy. */ }
 
-  for (const method of ['pushState', 'replaceState']) {
-    const original = g.history && g.history[method];
-    if (typeof original === 'function') {
-      g.history[method] = function (state, title, url) {
-        return original.call(this, state, title,
-          url == null ? url : encodeTarget(new URL(String(url), current()).href));
-      };
+  // Expose only the current site's non-HttpOnly cookies to page scripts.
+  const cookieJar = new S.Jar();
+  function activeController() {
+    return g.navigator && g.navigator.serviceWorker && g.navigator.serviceWorker.controller;
+  }
+  if (g.navigator && g.navigator.serviceWorker) {
+    g.navigator.serviceWorker.addEventListener('message', event => {
+      const data = event.data || {};
+      if (data.type === 'sl:cookie-state' && Array.isArray(data.cookies)) {
+        cookieJar.m.clear();
+        cookieJar.load(data.cookies);
+      }
+    });
+  }
+  try {
+    Object.defineProperty(g.document, 'cookie', {
+      configurable: true,
+      get() {
+        try { return cookieJar.header(new URL(current()), Date.now(), true); }
+        catch (_) { return ''; }
+      },
+      set(value) {
+        try {
+          const url = new URL(current());
+          cookieJar.add(String(value), url, Date.now(), true);
+          const controller = activeController();
+          if (controller) controller.postMessage({ type: 'sl:set-cookie', value: String(value), url: url.href });
+        } catch (_) { /* Invalid cookie writes are ignored. */ }
+      }
+    });
+  } catch (_) { /* Native document.cookie remains available if it cannot be wrapped. */ }
+
+  // History/navigation methods need the real site URL, not the proxy's shared origin.
+  if (g.history) {
+    for (const method of ['pushState', 'replaceState']) {
+      const original = g.history[method];
+      if (typeof original === 'function') {
+        g.history[method] = function (state, title, url) {
+          return original.call(this, state, title, url == null ? url : encodeTarget(url));
+        };
+      }
     }
   }
 
+  // Map programmatic requests before the browser performs origin/CORS checks. All
+  // mapped network requests terminate at this Slipstream origin and are authorized
+  // by the server's configured authorize callback when one is supplied.
+  if (typeof native.fetch === 'function') {
+    g.fetch = function (input, init) {
+      const raw = input instanceof g.Request ? input.url : input;
+      const mapped = mapURL(raw, false);
+      if (input instanceof g.Request && mapped !== input.url) {
+        return native.fetch.call(this, new g.Request(mapped, input), init);
+      }
+      return native.fetch.call(this, input instanceof g.Request ? input : mapped, init);
+    };
+  }
+  if (native.XHROpen) {
+    g.XMLHttpRequest.prototype.open = function () {
+      const args = Array.from(arguments);
+      args[1] = mapURL(args[1], false);
+      return native.XHROpen.apply(this, args);
+    };
+  }
+  if (typeof native.WebSocket === 'function') {
+    function SlipstreamWebSocket(url, protocols) {
+      const mapped = mapURL(url, true);
+      return protocols === undefined ? new native.WebSocket(mapped) : new native.WebSocket(mapped, protocols);
+    }
+    SlipstreamWebSocket.prototype = native.WebSocket.prototype;
+    try { Object.setPrototypeOf(SlipstreamWebSocket, native.WebSocket); } catch (_) {}
+    g.WebSocket = SlipstreamWebSocket;
+  }
+  if (typeof native.open === 'function') {
+    g.open = function (url, target, features) {
+      return native.open.call(this, url == null ? url : mapURL(url, false), target, features);
+    };
+  }
+  if (native.sendBeacon && g.navigator) {
+    try {
+      g.navigator.sendBeacon = function (url, data) {
+        return native.sendBeacon.call(this, mapURL(url, false), data);
+      };
+    } catch (_) { /* Some browsers expose a non-writable method. */ }
+  }
+
   g.SlipstreamClient = Object.freeze({
-    version: '0.1.0',
+    version: '0.2.0',
     location: virtualLocation,
     encode: encodeTarget,
+    mapURL,
     decode: decodeCurrent,
     site: siteKey
   });
