@@ -32,6 +32,17 @@
     if (browserURL.origin === g.location.origin &&
         (browserURL.pathname.startsWith('/~') || browserURL.pathname.startsWith('/sl/'))) {
       mapped = browserURL;
+      if (websocket && browserURL.pathname.startsWith('/~')) {
+        const decoded = S.decode(browserURL.pathname, browserURL.search);
+        if (decoded) {
+          let real;
+          try { real = new URL(decoded); } catch (_) { return raw; }
+          if (real.protocol === 'http:') real.protocol = 'ws:';
+          else if (real.protocol === 'https:') real.protocol = 'wss:';
+          const encoded = S.encode(real.href);
+          if (encoded) mapped = new URL(encoded, g.location.origin);
+        }
+      }
     } else {
       let real;
       try { real = new URL(raw, current()); } catch (_) { return raw; }
