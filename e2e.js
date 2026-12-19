@@ -147,7 +147,15 @@ function rq(port, p, { method = 'GET', headers = {}, body } = {}) {
     eq(hits['/echo'] || 0, before, 'unauthorized request never reaches upstream');
     const allowed = await rq(G, site + '/echo', { headers: { ...SL, 'x-sl-proxy-key': 'test-secret' } }); eq(allowed.status, 200, 'authorization callback accepts valid key');
     const upstreamHeaders = JSON.parse(allowed.text).h; ok(!upstreamHeaders['x-sl-proxy-key'], 'proxy credential is not forwarded upstream');
-    eq(gated.slStats.denied, 1, 'denied requests counted'); gated.close(); }
+    const wsDenied = await new Promise(resolve => {
+      const request = http.request({ host: '127.0.0.1', port: G, path: '/~ws:127.0.0.1:' + UP + '/chat',
+        headers: { connection: 'Upgrade', upgrade: 'websocket' } });
+      request.on('response', response => { response.resume(); resolve(response.statusCode); });
+      request.on('upgrade', () => resolve(101));
+      request.on('error', () => resolve(0)); request.end();
+    });
+    eq(wsDenied, 401, 'authorization callback protects WebSocket upgrades too');
+    eq(gated.slStats.denied, 2, 'denied HTTP and WebSocket requests counted'); gated.close(); }
   { const b = createProxy({ allowPrivate: false }); await new Promise(r => b.listen(0, '127.0.0.1', r)); const B = b.address().port;
     for (const t of ['127.0.0.1:' + UP, 'localhost:' + UP, '[::1]:' + UP, '169.254.169.254', '10.0.0.1', '192.168.1.1', '[::ffff:127.0.0.1]', '2130706433', '0x7f.1', '[fd00::1]'])
       eq((await rq(B, '/~http:' + t + '/', { headers: SL })).status, 403, 'blocked: ' + t);
