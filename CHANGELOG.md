@@ -212,3 +212,12 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - `browser-ui.js`: activating the already-active tab is a no-op, and the current upstream URL retains its fragment when tab records are updated.
 - Follow-up review correction: the fallback URL-matching regular expression uses the correct single escaped slash; `node --check browser-ui.js` passed in CI.
 - Validation: GitHub Actions run [#50549005328](https://github.com/Flashy-Studios/Slipstream/actions/runs/50549005328) passed on Node.js 18, 20, and 22: 71 core, 27 client, 11 service-worker, and 147 end-to-end assertions (256 total), 0 failures. The suite does not automate real-browser clicks, so visual/native interaction still needs a manual browser smoke test.
+
+### Added: standalone Slipstream settings center
+- Added `settings.html`, `settings.css`, and `settings.js`: a responsive settings page reached from the three-dot menu, organized into Proxy, Search engine, Appearance, Privacy and data, and About Slipstream sections. The layout follows the Chrome Settings reference structure supplied for this task, without copying Chromium's internal WebUI assets or implementation.
+- Proxy preferences include Slipstream, Scramjet, Ultraviolet, and Auto. This build currently has only the Slipstream adapter; the UI clearly reports that the other choices are preferences only until their adapters exist. Auto currently resolves to the only connected engine rather than claiming to benchmark unavailable engines.
+- Search defaults to DuckDuckGo and includes Google, Bing, Yahoo, Brave Search, Ecosia, Startpage, and user-added HTTPS search URL templates using `{searchTerms}`.
+- `browser-ui.js`: the three-dot menu and home shortcut now open the standalone settings route; search inputs use the selected built-in or custom provider.
+- `server.js`: serves the settings page and its JavaScript/CSS assets at service-worker-safe `/sl/settings*` routes, with `/settings` as a direct page alias.
+- `e2e.js`: added route and content checks for the settings page, script, stylesheet, custom provider controls, and menu integration. `package.json`: adds a syntax check for `settings.js`.
+- Validation: GitHub Actions pending. The current automated suite checks route delivery and client-side settings wiring; visual browser behavior still needs a manual smoke test.

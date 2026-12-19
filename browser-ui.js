@@ -34,17 +34,23 @@
     let suggestionIndex = -1;
 
     function loadState() {
+      const defaults = { theme: 'system', search: 'duckduckgo', searchConfigured: false,
+        proxyEngine: 'slipstream', customSearchEngines: [] };
       try {
         const v = JSON.parse(storage && storage.getItem(STORE) || '{}');
+        const settings = Object.assign({}, defaults, v.settings || {});
+        // Older builds defaulted to Google without recording a deliberate choice.
+        if (!settings.searchConfigured) settings.search = 'duckduckgo';
+        if (!Array.isArray(settings.customSearchEngines)) settings.customSearchEngines = [];
         return {
           tabs: Array.isArray(v.tabs) ? v.tabs : [],
           history: Array.isArray(v.history) ? v.history : [],
           bookmarks: Array.isArray(v.bookmarks) ? v.bookmarks : [],
           extensions: Array.isArray(v.extensions) ? v.extensions : [],
-          settings: Object.assign({ theme: 'system', search: 'google' }, v.settings || {})
+          settings
         };
       } catch (_) {
-        return { tabs: [], history: [], bookmarks: [], extensions: [], settings: { theme: 'system', search: 'google' } };
+        return { tabs: [], history: [], bookmarks: [], extensions: [], settings: defaults };
       }
     }
     function saveState() {
@@ -84,16 +90,27 @@
     function hostName(url) {
       try { return new URL(url).hostname.replace(/^www\./, ''); } catch (_) { return 'New Tab'; }
     }
+    const SEARCH_TEMPLATES = {
+      duckduckgo: 'https://duckduckgo.com/?q={searchTerms}',
+      google: 'https://www.google.com/search?q={searchTerms}',
+      bing: 'https://www.bing.com/search?q={searchTerms}',
+      yahoo: 'https://search.yahoo.com/search?p={searchTerms}',
+      brave: 'https://search.brave.com/search?q={searchTerms}',
+      ecosia: 'https://www.ecosia.org/search?q={searchTerms}',
+      startpage: 'https://www.startpage.com/sp/search?query={searchTerms}'
+    };
+    function searchTemplate() {
+      const selected = state.settings.search || 'duckduckgo';
+      const custom = (state.settings.customSearchEngines || []).find(item => item.id === selected);
+      return custom ? custom.template : (SEARCH_TEMPLATES[selected] || SEARCH_TEMPLATES.duckduckgo);
+    }
     function normaliseInput(text) {
       const value = String(text || '').trim();
       if (!value) return '';
       if (/^(?:https?:\/\/)/i.test(value)) return value;
       if (/^(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/|$)/i.test(value)) return 'http://' + value;
       if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/.*)?$/i.test(value) && !/\s/.test(value)) return 'https://' + value;
-      const engine = state.settings.search || 'google';
-      const base = engine === 'bing' ? 'https://www.bing.com/search?q=' :
-        engine === 'duckduckgo' ? 'https://duckduckgo.com/?q=' : 'https://www.google.com/search?q=';
-      return base + encodeURIComponent(value);
+      return searchTemplate().replace(/\{searchTerms\}/g, encodeURIComponent(value));
     }
     function navigate(value) {
       try {
@@ -219,7 +236,7 @@
       '<div class="brand"><span class="brand-mark">S</span><span>Slipstream</span></div>' +
       '<form class="searchbox" id="home-search"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input id="home-input" class="search-main" placeholder="Search the web or enter a URL" autocomplete="off" spellcheck="false"></form>' +
       '<div class="shortcuts" id="shortcuts"></div>' +
-      '<div class="home-foot">A browser-style workspace powered by Slipstream</div>' +
+      '<div class="home-foot">Search the web through Slipstream</div>' +
       '</div>';
     shadow.innerHTML = template;
     shadow.getElementById('sl-style').textContent = css;
@@ -323,7 +340,7 @@
         { name:'Bookmarks', glyph:'☆', action:()=>showPanel('bookmarks') },
         { name:'History', glyph:'◷', action:()=>showPanel('history') },
         { name:'Extensions', glyph:'◇', action:()=>showPanel('extensions') },
-        { name:'Settings', glyph:'⚙', action:()=>showPanel('settings') }
+        { name:'Settings', glyph:'⚙', action:()=>location.assign('/sl/settings') }
       ];
       state.bookmarks.slice(0,4).forEach(b => common.unshift({ name:hostName(b.url), glyph:hostName(b.url).charAt(0).toUpperCase(), action:()=>navigate(b.url) }));
       common.slice(0,8).forEach(item => {
@@ -373,7 +390,7 @@
         ['Developer tools','Ctrl+Shift+I',()=>showPanel('inspect')],
         ['View page source','Ctrl+U',()=>showPanel('source')],
         ['JavaScript & WebAssembly','',()=>showPanel('wasm')],
-        ['Settings','',()=>showPanel('settings')],
+        ['Settings','',()=>location.assign('/sl/settings')],
         ['About Slipstream','',()=>showPanel('about')]
       ].forEach(x=>addListItem(x[0],x[1],x[2]));
     }
@@ -418,19 +435,7 @@
       panel.appendChild(add);
       const warning=doc.createElement('p');warning.className='muted';warning.textContent='Only install scripts you wrote or trust. Page scripts can see and change page content.';panel.appendChild(warning);
     }
-    function renderSettings() {
-      const select=doc.createElement('select');
-      ['system','light','dark'].forEach(v=>{const o=doc.createElement('option');o.value=v;o.textContent=v.charAt(0).toUpperCase()+v.slice(1);select.appendChild(o);});
-      select.value=state.settings.theme;
-      const wrap=doc.createElement('div');wrap.className='field';const label=doc.createElement('label');label.textContent='Theme';wrap.append(label,select);panel.appendChild(wrap);
-      select.addEventListener('change',()=>{state.settings.theme=select.value;saveState();applyTheme();});
-      const engine=doc.createElement('select');
-      [['google','Google'],['bing','Bing'],['duckduckgo','DuckDuckGo']].forEach(v=>{const o=doc.createElement('option');o.value=v[0];o.textContent=v[1];engine.appendChild(o);});
-      engine.value=state.settings.search;
-      const ewrap=doc.createElement('div');ewrap.className='field';const elabel=doc.createElement('label');elabel.textContent='Search engine';ewrap.append(elabel,engine);panel.appendChild(ewrap);
-      engine.addEventListener('change',()=>{state.settings.search=engine.value;saveState();});
-      addListItem('Keyboard shortcuts','Ctrl+L address bar · Ctrl+T new tab · Ctrl+H history · Ctrl+U source · Ctrl+Shift+I inspect',()=>{});
-    }
+    function renderSettings() { location.assign('/sl/settings'); }
     function renderAbout() {
       addListItem('Slipstream','Browser-style web workspace',()=>{});
       addListItem('Rendering engine','Your installed host browser engine',()=>{});

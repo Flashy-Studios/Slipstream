@@ -109,6 +109,9 @@ function createProxy(o = {}) {
   const coreAsset = pre(coreSrc);
   const browserPage = pre(rd('browser.html'));
   const browserUI = pre(rd('browser-ui.js'));
+  const settingsPage = pre(rd('settings.html'));
+  const settingsScript = pre(rd('settings.js'));
+  const settingsStyles = pre(rd('settings.css'));
   const bundle = pre(Buffer.concat([coreSrc, Buffer.from('\n'), clientSrc || Buffer.alloc(0)]));
   const bundleName = 'c.' + crypto.createHash('sha1').update(bundle.raw).digest('hex').slice(0, 10) + '.js';
   const sw = pre(rd('sw.js'));
@@ -345,6 +348,9 @@ function createProxy(o = {}) {
     Promise.resolve().then(() => {
       if (pathname.startsWith('/~')) return proxy(req, res, pathname, search);
       if (pathname === '/' || pathname === '/browser' || pathname === '/sl/browser') return sendStatic(req, res, browserPage, 'text/html; charset=utf-8', 'no-store');
+      if (pathname === '/settings' || pathname === '/sl/settings') return sendStatic(req, res, settingsPage, 'text/html; charset=utf-8', 'no-store');
+      if (pathname === '/sl/settings.js') return sendStatic(req, res, settingsScript, 'application/javascript; charset=utf-8', 'no-cache');
+      if (pathname === '/sl/settings.css') return sendStatic(req, res, settingsStyles, 'text/css; charset=utf-8', 'no-cache');
       if (pathname === '/sl/' + bundleName) return sendStatic(req, res, bundle, 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
       if (pathname === '/sl/core.js') return sendStatic(req, res, coreAsset, 'application/javascript; charset=utf-8', 'public, max-age=31536000, immutable');
       if (pathname === '/sl/sw.js') return sendStatic(req, res, sw, 'application/javascript; charset=utf-8', 'no-cache');

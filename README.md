@@ -88,13 +88,16 @@ The proxy can make requests to arbitrary public HTTP(S) destinations. That is a 
 
 ## Slipstream browser-style interface
 
-The server now includes a Chrome-inspired browser shell with Slipstream branding. Open `http://127.0.0.1:8080/` or `/sl/browser` after starting the server.
+The server includes a Slipstream-branded search workspace. Open `http://127.0.0.1:8080/`; choose Settings from the three-dot menu to open the standalone settings page at `/sl/settings`.
 
 Included UI features:
 - Tab strip, omnibox/address bar, back/forward/reload, bookmarks, history, New Tab shortcuts, and settings.
 - Custom right-click menu with View page source and Inspect.
 - View Source fetches upstream content through a dedicated raw-response path, without Slipstream's HTML/JavaScript/CSS rewrite stage.
 - Inspect shows a selected element's DOM path, attributes, a limited DOM tree, and selected computed CSS properties.
+- A standalone settings center with Proxy, Search engine, Appearance, Privacy and data, and About sections.
+- DuckDuckGo is the default search provider; Google, Bing, Yahoo, Brave Search, Ecosia, Startpage, and user-added HTTPS search URL templates are supported.
+- Proxy preferences include Slipstream, Scramjet, Ultraviolet, and Auto. Only Slipstream is integrated in this build; other choices are stored preferences until adapters exist. Auto currently selects the only connected engine.
 - An app-level extension manager for user-authored CSS/JavaScript snippets scoped to matching proxied hostnames.
 - JavaScript and WebAssembly capability information from the host browser. The proxy leaves `application/wasm` module bytes untouched.
 
@@ -117,7 +120,8 @@ This interface borrows familiar interaction patterns from Chromium; it is not a 
 - `server.js` — Node HTTP server, upstream transport, response handling, compression, cache, WebSocket tunnel, and browser UI routes.
 - `client.js` — page-side virtual Location, storage partitioning, and History API integration.
 - `sw.js` — same-origin service-worker request mapping and cookie persistence.
-- `browser.html` / `browser-ui.js` — Slipstream-branded browser shell, New Tab page, omnibox, tab strip, app extensions, context menu, source viewer, and DOM inspector.
+- `browser.html` / `browser-ui.js` — Slipstream-branded search workspace, navigation shell, app extensions, context menu, source viewer, and DOM inspector.
+- `settings.html` / `settings.css` / `settings.js` — standalone responsive settings center served from `/sl/settings`.
 - `test.js` — core tests.
 - `e2e.js` — local end-to-end tests.
 - `CHANGELOG.md` — implementation history and known gaps.

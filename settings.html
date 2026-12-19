@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f0f3f8">
+  <title>Settings — Slipstream</title>
+  <link rel="stylesheet" href="/sl/settings.css">
+  <script src="/sl/settings.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Slipstream home">
+      <span class="brand-mark">S</span><span>Slipstream</span>
+    </a>
+    <div class="topbar-right">
+      <span class="topbar-label">Settings</span>
+      <a class="back-link" id="back-home" href="/">Done</a>
+    </div>
+  </header>
+  <div class="settings-layout">
+    <aside class="sidebar" aria-label="Settings navigation">
+      <div class="sidebar-title">Settings</div>
+      <label class="settings-search"><span aria-hidden="true">⌕</span><input id="settings-search" type="search" placeholder="Search settings" autocomplete="off"></label>
+      <div class="nav-group-label">Basics</div>
+      <nav class="settings-nav">
+        <button class="nav-link active" type="button" data-section="proxy"><span class="nav-icon">⇄</span><span>Proxy</span></button>
+        <button class="nav-link" type="button" data-section="search"><span class="nav-icon">⌕</span><span>Search engine</span></button>
+        <button class="nav-link" type="button" data-section="appearance"><span class="nav-icon">◐</span><span>Appearance</span></button>
+      </nav>
+      <div class="nav-group-label">Advanced</div>
+      <nav class="settings-nav">
+        <button class="nav-link" type="button" data-section="privacy"><span class="nav-icon">◈</span><span>Privacy and data</span></button>
+        <button class="nav-link" type="button" data-section="about"><span class="nav-icon">ⓘ</span><span>About Slipstream</span></button>
+      </nav>
+      <div class="sidebar-footer">Slipstream settings</div>
+    </aside>
+    <main class="settings-main">
+      <div class="page-heading"><div class="eyebrow">SLIPSTREAM</div><h1>Settings</h1><p>Choose how Slipstream searches, routes requests, and looks.</p></div>
+      <section class="settings-section active" data-page="proxy" aria-labelledby="proxy-title">
+        <div class="section-heading"><div><h2 id="proxy-title">Proxy</h2><p>Choose the proxy engine preference for this profile.</p></div></div>
+        <article class="setting-card">
+          <div class="setting-row">
+            <div class="setting-copy"><h3>Proxy engine</h3><p>Select Slipstream, another supported engine, or automatic selection.</p></div>
+            <label class="select-wrap"><span class="sr-only">Proxy engine</span><select id="proxy-engine">
+              <option value="auto">Auto — fastest available</option><option value="slipstream">Slipstream</option>
+              <option value="scramjet">Scramjet</option><option value="ultraviolet">Ultraviolet</option>
+            </select></label>
+          </div>
+          <div class="status-note info" id="proxy-status" role="status" aria-live="polite"></div>
+        </article>
+        <article class="setting-card">
+          <div class="card-heading"><h3>Engine availability</h3><p>Only connected adapters can carry traffic.</p></div>
+          <div class="engine-row"><span class="engine-dot connected"></span><div><strong>Slipstream</strong><small>Connected — current Node.js proxy</small></div><span class="engine-state connected-text">Available</span></div>
+          <div class="engine-row"><span class="engine-dot"></span><div><strong>Scramjet</strong><small>Adapter not installed in this build</small></div><span class="engine-state">Not connected</span></div>
+          <div class="engine-row"><span class="engine-dot"></span><div><strong>Ultraviolet</strong><small>Adapter not installed in this build</small></div><span class="engine-state">Not connected</span></div>
+        </article>
+        <p class="section-footnote">Auto can compare measured performance only after multiple proxy adapters are installed. Until then it selects the only connected engine: Slipstream.</p>
+      </section>
+      <section class="settings-section" data-page="search" aria-labelledby="search-title">
+        <div class="section-heading"><div><h2 id="search-title">Search engine</h2><p>Choose what Slipstream uses when you type a search instead of a web address.</p></div></div>
+        <article class="setting-card">
+          <div class="setting-row">
+            <div class="setting-copy"><h3>Search engine used in the search box</h3><p>DuckDuckGo is the default. Your selection is saved to this browser profile.</p></div>
+            <label class="select-wrap"><span class="sr-only">Default search engine</span><select id="search-engine"></select></label>
+          </div>
+          <div class="status-note success" id="search-status" role="status" aria-live="polite">DuckDuckGo is selected by default.</div>
+        </article>
+        <article class="setting-card">
+          <div class="card-heading"><h3>Search engines</h3><p>Choose a provider or add a search engine of your own.</p></div>
+          <div id="custom-engines" class="custom-engines"></div>
+          <div class="form-divider"></div><h3 class="form-title">Add a search engine</h3>
+          <div class="form-grid">
+            <label class="field"><span>Name</span><input id="custom-name" type="text" maxlength="50" placeholder="My search engine"></label>
+            <label class="field"><span>Search URL template</span><input id="custom-template" type="url" placeholder="https://search.example/?q={searchTerms}"></label>
+          </div>
+          <p class="field-help">Use <code>{searchTerms}</code> where the query should go. Example: <code>https://search.example/search?q={searchTerms}</code></p>
+          <div class="form-actions"><span class="form-message" id="custom-message" role="status"></span><button class="primary-button" id="add-engine" type="button">Add search engine</button></div>
+        </article>
+      </section>
+      <section class="settings-section" data-page="appearance" aria-labelledby="appearance-title">
+        <div class="section-heading"><div><h2 id="appearance-title">Appearance</h2><p>Adjust the Slipstream settings and homepage theme.</p></div></div>
+        <article class="setting-card">
+          <div class="setting-row"><div class="setting-copy"><h3>Theme</h3><p>Use your system preference or choose a fixed appearance.</p></div>
+            <label class="select-wrap"><span class="sr-only">Theme</span><select id="theme"><option value="system">System default</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+          </div>
+        </article>
+        <article class="setting-card">
+          <div class="card-heading"><h3>Keyboard shortcuts</h3><p>Shortcuts available in the current Slipstream interface.</p></div>
+          <div class="shortcut-row"><span>Focus search or address field</span><kbd>Ctrl</kbd><kbd>L</kbd></div>
+          <div class="shortcut-row"><span>Open a new workspace tab</span><kbd>Ctrl</kbd><kbd>T</kbd></div>
+          <div class="shortcut-row"><span>Open history</span><kbd>Ctrl</kbd><kbd>H</kbd></div>
+        </article>
+      </section>
+      <section class="settings-section" data-page="privacy" aria-labelledby="privacy-title">
+        <div class="section-heading"><div><h2 id="privacy-title">Privacy and data</h2><p>Manage local Slipstream browsing data stored in this browser profile.</p></div></div>
+        <article class="setting-card">
+          <div class="setting-row"><div class="setting-copy"><h3>Browsing history</h3><p>Remove the history list saved by Slipstream.</p></div><button class="secondary-button danger-button" id="clear-history" type="button">Clear history</button></div>
+          <div class="setting-row"><div class="setting-copy"><h3>Bookmarks</h3><p>Remove bookmarks saved by Slipstream.</p></div><button class="secondary-button danger-button" id="clear-bookmarks" type="button">Clear bookmarks</button></div>
+          <div class="setting-row"><div class="setting-copy"><h3>Reset preferences</h3><p>Restore the default proxy, search engine, and appearance choices.</p></div><button class="secondary-button" id="reset-settings" type="button">Reset settings</button></div>
+        </article>
+        <p class="section-footnote">These actions affect Slipstream's own saved profile data. They do not clear the host browser's complete browsing history or cookies.</p>
+      </section>
+      <section class="settings-section" data-page="about" aria-labelledby="about-title">
+        <div class="section-heading"><div><h2 id="about-title">About Slipstream</h2><p>Information about this self-hosted proxy and search interface.</p></div></div>
+        <article class="setting-card about-card"><div class="about-mark">S</div><div><h3>Slipstream</h3><p>Search workspace powered by the Slipstream Node.js proxy.</p><span class="version-label">Version 0.1.0 · Development build</span></div></article>
+        <article class="setting-card"><div class="card-heading"><h3>Runtime status</h3><p>Slipstream currently handles HTTP(S) proxy requests and WebSocket tunnels. Scramjet and Ultraviolet adapters are not integrated yet.</p></div></article>
+      </section>
+      <div class="page-bottom"><a href="/" id="bottom-home">Back to Slipstream</a></div>
+    </main>
+  </div>
+</body>
+</html>
