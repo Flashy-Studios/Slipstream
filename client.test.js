@@ -130,7 +130,12 @@ async function main() {
   assert.equal(win.localStorage.getItem('key'), null,
     'Web Storage is isolated by proxied site origin');
 
-  console.log('client runtime: 18 passed, 0 failed');
+  doc.baseURI = 'http://proxy.test/~https:base.example/base/';
+  await win.fetch('relative.json');
+  assert.equal(fetchCalls.at(-1).url, 'http://proxy.test/~https:base.example/base/relative.json',
+    'relative fetch URLs resolve against the proxied document baseURI');
+
+  console.log('client runtime: 19 passed, 0 failed');
 }
 
 main().catch(error => {
