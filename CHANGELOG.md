@@ -152,3 +152,10 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - Added a GitHub Actions matrix to run the existing unit and local mock-upstream end-to-end suites on Node.js 18, 20, and 22.
 - Replaced the placeholder README with setup instructions, the current architecture and known limitations, and deployment security guidance.
 - Validation: the initial CI runs for the package scripts, README, and workflow completed successfully.
+
+### Hardened: WebSocket upgrade validation and architecture documentation
+- `server.js`: validate the HTTP GET/WebSocket Upgrade handshake before opening an upstream connection.
+- `server.js`: apply the configured blocked-port policy to WebSocket destinations as well as ordinary HTTP(S) requests.
+- `e2e.js`: add a regression test proving a blocked destination port is rejected on a WebSocket upgrade.
+- `README.md`: document the request flow, clarify that HTTP and WebSocket traffic share one Node.js listener, and distinguish the current URL-addressed web-proxy design from a conventional host-mapped reverse proxy.
+- Validation: changes are committed to `main`; GitHub Actions must execute the updated regression suite before this patch can be called tested. No real-browser compatibility claim is made.
