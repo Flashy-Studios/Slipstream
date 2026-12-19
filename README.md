@@ -25,7 +25,7 @@ The test suite runs the core tests with Node's internal test oracle enabled, the
 npm start
 ```
 
-By default the server listens on `127.0.0.1:8080`. Set `PORT` and `HOST` to change the bind address.
+By default the CLI listens on `127.0.0.1:8080`. Set `PORT` to change the port. CLI mode intentionally refuses non-loopback binds.
 
 ## Server options
 
@@ -36,7 +36,13 @@ const server = createProxy({
   allowPrivate: false,
   cacheBytes: 64 * 1024 * 1024,
   maxRewriteBytes: 16 * 1024 * 1024,
-  timeout: 30_000
+  timeout: 30_000,
+  maxSockets: 256,
+  maxFreeSockets: 32,
+  authorize(req) {
+    // Verify an application-managed session or credential here.
+    return req.headers['x-sl-proxy-key'] === process.env.SLIPSTREAM_TOKEN;
+  }
 });
 
 server.listen(8080, '127.0.0.1');
@@ -45,13 +51,15 @@ server.listen(8080, '127.0.0.1');
 - `allowPrivate`: allow connections to private and local IP ranges. Keep this disabled unless a tightly controlled test environment requires it.
 - `cacheBytes`: memory budget for the rewritten-JavaScript cache.
 - `maxRewriteBytes`: maximum JavaScript response size eligible for rewriting.
-- `timeout`: upstream request timeout in milliseconds.
+- `timeout`: upstream socket inactivity timeout in milliseconds.
+- `maxSockets` / `maxFreeSockets`: per-protocol keep-alive agent connection limits.
+- `authorize`: optional synchronous callback. It must return exactly `true` for an allowed request; exceptions and other return values deny access. It applies to proxy requests and WebSocket upgrades. The `x-sl-proxy-key` header is reserved for proxy authentication and is not sent upstream.
 
 ## Deployment security
 
 The proxy can make requests to arbitrary public HTTP(S) destinations. That is a powerful capability and can be abused if exposed as an unauthenticated public endpoint.
 
-**Do not expose this server directly to the public internet.** Put it behind an authenticated application gateway or reverse proxy, enforce per-user quotas and request limits there, and monitor outbound traffic. Keep private-address blocking enabled. Do not use it to evade network, account, or content access controls.
+**Do not expose this server directly to the public internet without authentication.** Use `authorize` or an authenticated application gateway, enforce per-user quotas and request limits, and monitor outbound traffic. Keep private-address blocking enabled. The standalone CLI binds only to loopback; network deployments should create and configure the server programmatically. Do not use it to evade network, account, or content access controls.
 
 ## Current limitations
 
