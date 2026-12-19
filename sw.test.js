@@ -108,6 +108,17 @@ async function main() {
   assert.equal(calls[1].init.headers.get('x-sl-cookie'), 'sid=abc',
     'stored upstream cookie is attached to the next request');
 
+  let rejectedCookiePromise;
+  handlers.message({
+    data: { type: 'sl:set-cookie', value: 'poison=1; Path=/', url: 'https://example.com/dir/page' },
+    source: { id: 'other-page', url: 'http://proxy.test/~https:evil.example/page' },
+    waitUntil(promise) { rejectedCookiePromise = promise; }
+  });
+  await rejectedCookiePromise;
+  await dispatchFetch('/api/third');
+  assert.doesNotMatch(calls[2].init.headers.get('x-sl-cookie') || '', /poison=1/,
+    'a page cannot write cookies for a different proxied site');
+
   let messagePromise;
   handlers.message({
     data: { type: 'sl:set-cookie', value: 'theme=dark; Path=/', url: 'https://example.com/dir/page' },
@@ -115,11 +126,11 @@ async function main() {
     waitUntil(promise) { messagePromise = promise; }
   });
   await messagePromise;
-  await dispatchFetch('/api/third');
-  assert.match(calls[2].init.headers.get('x-sl-cookie'), /theme=dark/,
+  await dispatchFetch('/api/fourth');
+  assert.match(calls[3].init.headers.get('x-sl-cookie'), /theme=dark/,
     'document.cookie writes are stored for later upstream requests');
 
-  console.log('service worker: 7 passed, 0 failed');
+  console.log('service worker: 8 passed, 0 failed');
 }
 
 main().catch(error => {
