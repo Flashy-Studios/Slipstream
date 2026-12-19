@@ -1,0 +1,133 @@
+# Slipstream change log
+
+Written for other AI agents picking this project up. Every addition or change is logged here, newest entry last.
+Entry format: what changed, which file, why, and what is still unverified or unfinished.
+
+## Project brief
+- Goal: a web proxy (not a website/frontend) that is faster, more efficient and cheaper to run than
+  Scramjet (MercuryWorkshop/scramjet) and Ultraviolet (titaniumnetwork-dev/ultraviolet).
+- Both references are service-worker based rewriting proxies. Ultraviolet is the older one and is succeeded by Scramjet.
+- Design thesis (NOT yet benchmarked, treat as hypotheses until measured):
+  1. Rewrite as little as possible: only HTML navigation attributes and `location` references in JS.
+     Subresources (img/script/link/css) are mapped by the service worker, never rewritten in the markup.
+  2. No AST parse and no WASM: a single-pass tokenizer for JS.
+  3. Streaming HTML rewriting on latin1 byte strings, so there is no charset decode/encode pass.
+  4. Plain string-splice URL codec: no XOR or base64 per URL.
+  5. Shared server-side cache for rewritten JS, so cost drops with repeat traffic.
+- Environment notes: Node v22.23.5, acorn 8.16.0 is available through `--expose-internals` and is used as a test oracle.
+  No headless browser binary was found. Playwright python package exists but no browsers. Network from the sandbox is disabled.
+
+## 2026-12-19
+
+### Added: `core.js` (first draft, deleted the same session)
+- Path-based codec `/~/https://host/path`, a regex-skipping JS rewriter with shadowing heuristics.
+- Deleted and replaced, see next entry. Never tested.
+
+### Added: `core.js` (v2, current)
+Isomorphic module (service worker, page and Node), no dependencies. Exports:
+`P, decode, encode, siteOf, s2b, b2s, htmlRewriter, scanJS, rewriteJS, Jar, fresh, makeStore, makeLocation`.
+- URL codec: `/~https:host/path?q` maps to `https://host/path?q`. The site is ONE path segment.
+  Why changed from v1: nginx-style slash merging breaks `https://`, and `../` could climb into the prefix.
+- `htmlRewriter`: streaming (`write()` / `end()`), rewrites a/area/form/iframe/frame/base/meta-refresh,
+  strips SRI, CSP, X-Frame-Options and referrer metas, injects a `head` string after `<meta charset>` or before the first real tag,
+  and runs a JS callback over inline `<script>` bodies. Raw-text elements (script/style/textarea/title) are handled.
+- `scanJS` / `rewriteJS`: tokenizer, no AST. Two rewrites only:
+  `x.location` becomes `x.__sl`, and bare `location.`, `location[`, `location?.` become `__ssW(location)...`.
+  Skips strings, comments, regex literals and template literals.
+- `Jar`: simplified RFC 6265 cookie jar. NOT implemented: SameSite, public-suffix list.
+- `fresh`: cache-policy helper for the server's shared cache of rewritten JS.
+- `makeStore`: per-site localStorage/sessionStorage partition, since all proxied sites share one origin.
+- `makeLocation`: virtual `location` object driven by an `env` callbacks object.
+
+### Known gaps in `core.js` v2 (as of this entry)
+- `__sl` (Object.prototype accessor), `__ssW` and the head-injected client script do not exist yet. They belong in `client.js`.
+- No service worker, no server, no WebSocket handling, no `Set-Cookie` plumbing yet.
+- The JS tokenizer is heuristic. Division-versus-regex and `{` block-versus-object detection can misfire. Needs the acorn test below.
+- Nothing in this project has been run or benchmarked yet.
+
+### Added: memory note
+- Recorded in the assistant's memory that the user wants every change logged here. No project files affected.
+
+### Added: `test.js` (run with `node --expose-internals test.js`)
+- Covers: URL codec roundtrip, HTML rewriter (expected output, plus chunk-split invariance for every 2-way split and 200 random multi-way splits),
+  cookie jar, cache policy, and a JS-rewriter check against an acorn AST oracle on 11 real files (about 21 MB: jQuery, React DOM, Mermaid, ZenUML, Playwright bundles, MkDocs Material).
+- Oracle definition: every `MemberExpression` whose non-computed property is `location`, or whose object is the bare identifier `location`.
+- Result at this point: 65 passed, 0 failed. Oracle found 207 expected edits, 207 produced, 0 missed, 0 spurious. All rewritten files still parse.
+- Measured (single run, this sandbox): `scanJS` about 97 MB/s versus `acorn.parse` about 7 MB/s on the same files.
+  This only compares against acorn. It is NOT a comparison with Scramjet or Ultraviolet, whose rewriters were not run. The speed thesis is still unproven.
+
+### Fixed: test mistakes (no change to `core.js`)
+- `a.b\n/location.x/g` is division in JS (acorn confirms `BinaryExpression /`), so the rewriter was right and the expectation was wrong. Added a true regex-after-`;` case.
+- Cookie tests assumed a cookie set from `/x/y` had path `/`. Per RFC 6265 its default path is `/x`. Domain test cookie now uses `Path=/`.
+- A deletion `Set-Cookie` with a different path must not delete the cookie. The old Max-Age test had been passing by accident. Both cases are now tested.
+- Removed a meaningless always-passing "sanity" assertion.
+
+### Known limits found by design review (not yet tested or fixed)
+- A bare `location` passed around as a value, e.g. `foo(location)`, is not rewritten, so the real Location leaks to that callee. `x.location` and `location.prop` are covered.
+- The tokenizer's regex-versus-division and block-versus-object decisions are heuristic. The corpus gave zero errors, but corpus coverage is not proof.
+
+### Added: `server.js` (zero dependencies, Node >= 18; `node server.js [port]`, env `PORT`, `HOST`, `ALLOW_PRIVATE=1`)
+Exports `createProxy(opts)`, `isPrivate`, `LRU`. `createProxy` returns an `http.Server` (not listening) with `.slStats`, `.slCache`, `.slBundleName`.
+Options: `allowPrivate=false`, `cacheBytes=64MB`, `maxRewriteBytes=16MB`, `timeout=30000`, `dir`, `blockedPorts=[25,465,587]`.
+- **Stateless by design.** No sessions. The client's cookie jar sends `x-sl-cookie` (becomes upstream `Cookie`); upstream `Set-Cookie` is removed and returned as `x-sl-sc` (JSON array of raw strings).
+  WebSocket cookies cannot use headers, so the client passes `?__slc=<cookie>`, which the server strips before connecting upstream.
+- **Routes:** `/~<proto>:<host>/...` proxy (the real URL is decoded from the path); `/sl/c.<hash>.js` the client bundle (core.js + client.js if present),
+  precompressed once at startup (br 11, gzip 9), immutable; `/sl/sw.js` (404 until sw.js is written); everything else 404 "slipstream". There is no website or UI.
+- **Bootstrap:** a GET navigation to a proxied URL without the `x-sl` header (sent only by our service worker) returns a tiny page that registers `/sl/sw.js` and reloads. It has a 3-try guard.
+- **Only HTML and JS are transformed.** All other types are raw byte pipes (no decompress, validators, `Range`, 206, 304, 204 and content-length preserved).
+  - HTML: decompress, latin1 byte-string `htmlRewriter`, recompress. Streaming with per-chunk sync flush, so first bytes reach the client before upstream finishes. UTF-16 is passed through untouched.
+  - JS: buffered (the tokenizer needs the whole file), `rewriteJS`, weak ETag = sha1(rewritten body) + `-r1` (`REWRITER` constant; bump it when rewriter output changes).
+    Over `maxRewriteBytes`: relayed unmodified with `x-sl-warn: js-not-rewritten`.
+- **Shared JS cache** (byte-budget LRU, rewritten body stored once, br/gzip variants compressed lazily once at level 6 and reused). Stored only if `fresh()` allows it, no `Set-Cookie`, GET, no Range, no Authorization,
+  and either no cookie was sent or `Cache-Control` has `public`, `immutable` or `s-maxage`. Stale entries are revalidated upstream with the original validators. A browser reload (`max-age=0`/`no-cache`) forces revalidation. Client `If-None-Match` is answered 304 locally.
+- **Request headers:** denylist (hop-by-hop, `cookie`, `accept-encoding`, `sec-fetch-*`, `x-sl*`, `x-forwarded-*`, `cf-*`, `via`, `forwarded`, `x-real-ip`). `referer` and `origin` are decoded to the real site. `accept-encoding` is reduced to gzip/br/deflate.
+- **Response headers dropped:** `set-cookie`, CSP (+report-only, legacy forms), `x-frame-options`, HSTS, key pinning, COOP/COEP/CORP, `report-to`, `reporting-endpoints`, `nel`, `alt-svc`, `link` (costs preload hints), `permissions-policy`, `origin-agent-cluster`, `clear-site-data`.
+  `Location` and `Refresh` are re-encoded. Redirects are never followed server-side, so the client re-enters the proxy and cookie handling per hop.
+- **SSRF guard:** literal IPs are checked up front, and hostnames are checked at connect time through a custom `lookup`, which defeats DNS rebinding. Blocks loopback, RFC1918, CGNAT, link-local, multicast, reserved, IPv6 ULA/link-local,
+  IPv4-mapped, NAT64 and 6to4. Ports 25/465/587 blocked by default.
+- **WebSocket:** raw socket tunnel (no frame parsing, so permessage-deflate passes through untouched). `Origin` is set to the real origin, and 101 headers are relayed.
+- Upstream keep-alive agents (256 sockets). Errors map to 403 (blocked), 502 (upstream error), 504 (timeout). The upstream request is destroyed when the client disconnects.
+
+### Fixed: `LRU.grow` in `server.js` (before its first run)
+- The first draft contained a nonsensical size-accounting expression. Replaced with: entries remember their key, `grow()` only counts entries still cached, then evicts to budget.
+
+### Added: `e2e.js` (run with `node e2e.js`; mock upstream and proxy on localhost; no network needed)
+118 assertions covering: bootstrap page, bundle serving, HTML rewrite and header stripping, cookie transport through `x-sl-sc` (including `Expires` with a comma), UTF-8 byte preservation, HEAD, streaming (first byte arrives
+before upstream finishes), request-header hygiene (nothing proxy-specific leaks upstream), JS cache (hit, 304, revalidation, cookie/public/private rules), passthrough (binary identity, Range, 304, 204),
+redirects, over-cap JS, upstream timeout and refusal, SSRF blocks (10 address forms plus a DNS name), `isPrivate` table, LRU accounting, and WebSocket cookie/origin/relay.
+The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock upstream and is skipped if absent.
+
+### Measured (this sandbox, loopback, single process; mock upstream + proxy + test client share one core)
+- Rewriter alone, 5.5 MB HTML with inline scripts: 48 MB/s with 150-byte chunks, 55 to 70 MB/s with 4 to 64 KB chunks, 32 MB/s as one single write.
+- Through the whole proxy with ~64 KB upstream chunks: 27 to 28 MB/s (three runs). An earlier 10 to 12 MB/s reading came from the mock emitting 40,000 tiny writes, so it was a test artifact.
+- No number here is a comparison with Scramjet or Ultraviolet. Neither was run (sandbox has no network and no browser).
+
+### Fixed: test mistakes (no change to server behavior)
+- The first LRU test used 300-byte entries, but entries over a quarter of the budget are intentionally never cached. Rewritten with 200-byte entries plus an explicit case for the quarter rule.
+- The throughput route is now realistic (64 KB writes).
+
+### Current state and what is NOT done
+- Present and tested in Node: `core.js`, `server.js`, `test.js` (65 assertions), `e2e.js` (118 assertions).
+- **Missing, so nothing works in a browser yet:**
+  - `client.js` (page runtime): must define `Object.prototype.__sl` (accessor returning the real value, or the virtual Location for `window`/`document`), a global `__ssW(v)` that returns the virtual Location when `v` is the real Location,
+    `makeLocation`/`makeStore` wiring, hooks for `fetch`, XHR, `WebSocket`, `history.pushState/replaceState`, `window.open`, `postMessage` origin checks, `document.cookie`, `navigator.sendBeacon`, `Worker`/`SharedWorker` URLs, form submit, `new URL(location)` defaults,
+    and blocking `navigator.serviceWorker.register` from proxied sites.
+  - `sw.js` (service worker): intercept every fetch in scope; add `x-sl: 1` and `x-sl-cookie` from the jar; map root-relative requests (using `request.referrer` to find the site) and escaped cross-origin absolute URLs to `/~proto:host/...`;
+    read `x-sl-sc` into the jar (persist in IndexedDB); fix `../` that climbs out of a site prefix.
+  - No browser exists in this sandbox, so those two files can only be written, not run, here. Treat them as unverified until tested in a real browser.
+- No access control: a public deployment is an open proxy. Add auth or rate limiting before exposing it (not built).
+- JS rewriting blocks the event loop (about 10 ms per MB at the measured speed); a `worker_threads` pool is the obvious fix for very large scripts.
+- `deflate` is assumed zlib-wrapped. Scripts served with a non-JS content type are not rewritten. No HTTP/2 or HTTP/3 upstream.
+- Open question to settle by measurement: whether the shared JS cache and server-side rewriting beat a pure client-side-rewrite design on total cost. The thesis is plausible but unproven.
+
+### Decision: project name is "Slipstream" (chosen by the user; no renames needed)
+- Alternatives offered and not chosen: Photon, Infrared, Glidepath, Skimmer.
+- Name is already baked in as: the `Slip` global in `core.js`, `/sl/` routes, `x-sl-*` headers, and `__sl` / `__ssW` / `__ssL` helper names. Keep these as they are.
+- Name-collision check (one web search, no direct npm registry lookup): no web proxy called Slipstream was found, but the name is in use nearby.
+  Most relevant: "Slipstream" is a QUIC-based DNS tunnel transport used by censorship-circumvention tools (slipgate, SlipNet, slipstream-rust-deploy).
+  Others: a deprecated cloud-management product "SlipStream", Brandwatch's `slipstream-actions`, a `Slipstream-Remote` project, and a VS Code extension named Slipstream.
+- Recommendation recorded: keep "Slipstream" as the project name, but use a distinguishing repo/package name (for example `slipstream-web-proxy`) and check npm availability before publishing.
+
+### Note: GitHub
+- The user asked to connect their GitHub repository. No GitHub connector was found in the MCP registry (two searches; the directory search is partial), so no repository is connected.
+- The sandbox has no network, so nothing can be pushed from here. Offered to prepare `package.json`, `.gitignore`, README and a `git init`/commit script; awaiting the user's answer.
