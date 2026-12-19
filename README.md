@@ -35,6 +35,16 @@ npm start
 
 By default the CLI listens on `127.0.0.1:8080`. Set `PORT` to change the port. CLI mode intentionally refuses non-loopback binds.
 
+### Browser smoke test
+
+1. Start the local server with `npm start`.
+2. Open `http://127.0.0.1:8080/~https:example.com/` in a browser that supports service workers.
+3. On first visit, Slipstream displays a setup page, registers its service worker, and reloads the proxied URL.
+
+Service workers require a secure context. Browsers treat loopback addresses such as `127.0.0.1` and `localhost` as secure contexts for local development. A non-local deployment must use HTTPS and must enforce authentication with `authorize` or an authenticated gateway.
+
+This is a smoke-test path for an operator-controlled deployment. It is not a method for bypassing network, account, or content access restrictions.
+
 ## Server options
 
 ```js
@@ -78,9 +88,11 @@ The proxy can make requests to arbitrary public HTTP(S) destinations. That is a 
 
 ## Current limitations
 
-- The JavaScript rewriter is heuristic and is not a complete JavaScript parser.
-- The current tests use mock local upstreams; no browser compatibility matrix exists.
+- The JavaScript and CSS rewriters are heuristic, not full parsers. Complex applications may use syntax or resource types that are not handled.
+- The proxy uses a shared browser origin for path-addressed upstream sites. Storage and cookies are partitioned, but full browser same-origin isolation, origin checks, `postMessage` semantics, and every cross-origin API are not emulated. Do not use this initial build for sensitive multi-user browsing.
+- Worker and service-worker-heavy sites, some module graphs, browser APIs, and authentication flows may require additional compatibility work.
 - Cookie behavior is simplified and does not implement the complete browser cookie policy.
+- Automated tests run against Node and mocked browser objects. A real-browser compatibility matrix has not been run; the optional WebSocket end-to-end test is skipped when its mock `ws` package is unavailable.
 - Performance measurements in the changelog are local microbenchmarks, not apples-to-apples comparisons with other proxy engines.
 
 ## Project files
