@@ -43,12 +43,14 @@ async function main() {
     constructor(url, options) { this.url = url; this.options = options; }
   }
   const doc = {};
+  const nativeLocalStorage = storage();
+  const nativeSessionStorage = storage();
   const win = {
     Slip: S,
     location: pageLocation,
     document: doc,
-    localStorage: storage(),
-    sessionStorage: storage(),
+    localStorage: nativeLocalStorage,
+    sessionStorage: nativeSessionStorage,
     Request,
     URL,
     XMLHttpRequest: FakeXHR,
@@ -76,6 +78,20 @@ async function main() {
   );
 
   assert.equal(win.SlipstreamClient.version, '0.2.0');
+  const browserStore = win.__slBrowserStorage;
+  assert.ok(browserStore && browserStore.local && browserStore.session,
+    'browser UI gets a dedicated storage bridge');
+  browserStore.local.setItem('sl:browser:data:v1', 'shared-tabs');
+  browserStore.session.setItem('sl:browser:tab-id', 'tab-one');
+  assert.equal(nativeLocalStorage.getItem('sl:browser:data:v1'), 'shared-tabs',
+    'browser UI data uses the underlying profile storage');
+  assert.equal(nativeSessionStorage.getItem('sl:browser:tab-id'), 'tab-one',
+    'browser tab identity uses the unpartitioned page session');
+  assert.equal(browserStore.local.getItem('ordinary-site-key'), null,
+    'browser storage bridge rejects non-browser keys');
+  browserStore.local.setItem('ordinary-site-key', 'blocked');
+  assert.equal(nativeLocalStorage.getItem('ordinary-site-key'), null,
+    'browser storage bridge cannot write ordinary site keys');
   await win.fetch('/api/data');
   assert.equal(fetchCalls.at(-1).url, 'http://proxy.test/~https:example.com/api/data',
     'root-relative fetch maps to current upstream origin');
@@ -129,13 +145,17 @@ async function main() {
   pageLocation.search = '';
   assert.equal(win.localStorage.getItem('key'), null,
     'Web Storage is isolated by proxied site origin');
+  assert.equal(browserStore.local.getItem('sl:browser:data:v1'), 'shared-tabs',
+    'browser profile data remains shared after changing proxied site');
+  assert.equal(browserStore.session.getItem('sl:browser:tab-id'), 'tab-one',
+    'the active browser tab ID survives site partition changes');
 
   doc.baseURI = 'http://proxy.test/~https:base.example/base/';
   await win.fetch('relative.json');
   assert.equal(fetchCalls.at(-1).url, 'http://proxy.test/~https:base.example/base/relative.json',
     'relative fetch URLs resolve against the proxied document baseURI');
 
-  console.log('client runtime: 19 passed, 0 failed');
+  console.log('client runtime: 27 passed, 0 failed');
 }
 
 main().catch(error => {

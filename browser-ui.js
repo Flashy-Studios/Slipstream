@@ -14,8 +14,13 @@
     const shadow = host.attachShadow({ mode: 'open' });
     doc.documentElement.appendChild(host);
 
-    const storage = (() => { try { return window.localStorage; } catch (_) { return null; } })();
-    const session = (() => { try { return window.sessionStorage; } catch (_) { return null; } })();
+    const browserStorage = (() => { try { return window.__slBrowserStorage || null; } catch (_) { return null; } })();
+    const storage = (() => {
+      try { return browserStorage && browserStorage.local || window.localStorage; } catch (_) { return null; }
+    })();
+    const session = (() => {
+      try { return browserStorage && browserStorage.session || window.sessionStorage; } catch (_) { return null; }
+    })();
     const STORE = 'sl:browser:data:v1';
     const TAB_KEY = 'sl:browser:tab-id';
     const MAX_TABS = 12;
@@ -53,7 +58,7 @@
         return v || id();
       } catch (_) { return id(); }
     }
-    const currentTabId = tabId();
+    let currentTabId = tabId();
 
     function currentURL() {
       try {
@@ -232,12 +237,53 @@
       shadow.querySelector('.shell').style.cssText = vars;
       if (home) home.style.cssText = vars;
     }
-    function openNewTab() { location.href = '/sl/browser'; }
+    function rememberTabId(value) {
+      try { if (session) session.setItem(TAB_KEY, value); } catch (_) {}
+    }
+    function openNewTab() {
+      const nextId = id();
+      currentTabId = nextId;
+      rememberTabId(nextId);
+      state.tabs = state.tabs.filter(t => t.id !== nextId);
+      state.tabs.unshift({ id: nextId, url: location.origin + '/sl/browser', title: 'New Tab', updatedAt: Date.now() });
+      state.tabs = state.tabs.slice(0, MAX_TABS);
+      saveState();
+      if (isHome) {
+        renderTabs();
+        updateAddress();
+      } else {
+        location.assign('/sl/browser');
+      }
+    }
+    function activateTab(tab) {
+      if (!tab || !tab.id || !tab.url) return;
+      currentTabId = tab.id;
+      rememberTabId(tab.id);
+      saveState();
+      const target = tab.url.startsWith(location.origin) ? tab.url : proxyPath(tab.url);
+      if (target !== location.href) location.assign(target);
+      else {
+        renderTabs();
+        updateAddress();
+      }
+    }
+    function closeTab(tab) {
+      const index = state.tabs.findIndex(item => item.id === tab.id);
+      if (index < 0) return;
+      state.tabs = state.tabs.filter(item => item.id !== tab.id);
+      saveState();
+      if (tab.id !== currentTabId) {
+        renderTabs();
+        return;
+      }
+      const next = state.tabs[Math.min(index, state.tabs.length - 1)] || state.tabs[0];
+      if (next) activateTab(next);
+      else openNewTab();
+    }
     function renderTabs() {
-      const current = currentURL();
       tabStrip.textContent = '';
       const tabs = state.tabs.slice(0, MAX_TABS);
-      tabs.forEach((t, index) => {
+      tabs.forEach(t => {
         const b = doc.createElement('button');
         b.className = 'tab' + (t.id === currentTabId ? ' active' : '');
         b.title = t.title || t.url;
@@ -246,13 +292,10 @@
         const close = doc.createElement('span'); close.className = 'tab-close'; close.innerHTML = '<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>';
         close.addEventListener('click', e => {
           e.stopPropagation();
-          state.tabs = state.tabs.filter(x => x.id !== t.id);
-          saveState();
-          if (t.id === currentTabId) openNewTab();
-          else renderTabs();
+          closeTab(t);
         });
         b.append(mark, label, close);
-        b.addEventListener('click', () => { if (t.id !== currentTabId && t.url) location.href = t.url.startsWith(location.origin) ? t.url : proxyPath(t.url); });
+        b.addEventListener('click', () => activateTab(t));
         tabStrip.appendChild(b);
       });
       const plus = doc.createElement('button');

@@ -11,8 +11,40 @@
     open: g.open,
     XHROpen: g.XMLHttpRequest && g.XMLHttpRequest.prototype.open,
     WebSocket: g.WebSocket,
-    sendBeacon: g.navigator && g.navigator.sendBeacon
+    sendBeacon: g.navigator && g.navigator.sendBeacon,
+    localStorage: (() => { try { return g.localStorage; } catch (_) { return null; } })(),
+    sessionStorage: (() => { try { return g.sessionStorage; } catch (_) { return null; } })()
   };
+
+  // The browser shell needs profile-wide keys, while upstream page scripts keep
+  // their site-partitioned Storage views below. Only the browser UI namespace is
+  // available through this narrow bridge.
+  function makeBrowserStorage(storage) {
+    return Object.freeze({
+      getItem(key) {
+        if (typeof key !== 'string' || !key.startsWith('sl:browser:')) return null;
+        try { return storage ? storage.getItem(key) : null; } catch (_) { return null; }
+      },
+      setItem(key, value) {
+        if (typeof key !== 'string' || !key.startsWith('sl:browser:')) return;
+        try { if (storage) storage.setItem(key, String(value)); } catch (_) {}
+      },
+      removeItem(key) {
+        if (typeof key !== 'string' || !key.startsWith('sl:browser:')) return;
+        try { if (storage) storage.removeItem(key); } catch (_) {}
+      }
+    });
+  }
+  try {
+    Object.defineProperty(g, '__slBrowserStorage', {
+      configurable: true,
+      enumerable: false,
+      value: Object.freeze({
+        local: makeBrowserStorage(native.localStorage),
+        session: makeBrowserStorage(native.sessionStorage)
+      })
+    });
+  } catch (_) { /* The browser UI falls back to the page's available Storage view. */ }
 
   const decodeCurrent = () => S.decode(g.location.pathname, g.location.search);
   const current = () => decodeCurrent() || g.location.href;

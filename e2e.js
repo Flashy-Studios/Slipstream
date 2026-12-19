@@ -82,12 +82,12 @@ function rq(port, p, { method = 'GET', headers = {}, body } = {}) {
   console.log('static + bootstrap');
   { const r = await rq(PX, '/'); eq(r.status, 200, 'root serves Slipstream new tab'); ok(r.text.includes('data-slipstream-home="true"'), 'new tab app entry served'); }
   { const r = await rq(PX, '/sl/browser'); eq(r.status, 200, 'service-worker-safe new tab route'); }
-  { const r = await rq(PX, '/sl/browser-ui.js'); eq(r.status, 200, 'browser UI script served'); ok(r.text.includes('Slipstream') && r.text.includes('renderInspector'), 'browser UI contains Slipstream shell and inspector'); }
+  { const r = await rq(PX, '/sl/browser-ui.js'); eq(r.status, 200, 'browser UI script served'); ok(r.text.includes('Slipstream') && r.text.includes('renderInspector'), 'browser UI contains Slipstream shell and inspector'); ok(r.text.includes('__slBrowserStorage') && r.text.includes('function activateTab') && r.text.includes('function closeTab'), 'browser UI uses shared profile storage and explicit tab lifecycle handlers'); }
   { const r = await rq(PX, '/sl/' + proxy.slBundleName, { headers: { 'accept-encoding': 'br' } });
     eq(r.status, 200, 'bundle served'); ok(/immutable/.test(r.headers['cache-control']), 'bundle immutable'); eq(r.headers['content-encoding'], 'br', 'bundle precompressed br'); ok(r.text.includes('makeLocation'), 'bundle contains core'); }
   { const r = await rq(PX, '/sl/sw.js'); eq(r.status, 200, 'service worker served'); ok(r.text.includes("importScripts('/sl/core.js')"), 'service worker imports shared core'); }
   { const r = await rq(PX, '/sl/core.js'); eq(r.status, 200, 'shared core served'); ok(r.text.includes('function decode'), 'core source available to service worker'); }
-  { const r = await rq(PX, '/sl/' + proxy.slBundleName); ok(r.text.includes('SlipstreamClient'), 'page runtime included in bundle'); }
+  { const r = await rq(PX, '/sl/' + proxy.slBundleName); ok(r.text.includes('SlipstreamClient'), 'page runtime included in bundle'); ok(r.text.includes('__slBrowserStorage'), 'page bundle includes the browser-owned shared storage bridge'); }
   { const r = await rq(PX, site + '/page', { headers: { 'sec-fetch-dest': 'document', accept: 'text/html' } }); ok(r.text.includes('serviceWorker.register'), 'navigation without SW gets bootstrap page'); eq(hits['/page'], undefined, 'bootstrap does not touch upstream'); }
 
   console.log('html');

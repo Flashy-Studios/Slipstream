@@ -203,3 +203,10 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - Tests: added root/new-tab/browser-ui route checks, toolbar-injection and raw-source checks, WebAssembly pass-through coverage, and `node --check browser-ui.js` to `npm test`.
 - Documentation: documented the browser-style interface and clearly stated limitations around native Chrome tabs, Chrome extensions, DevTools, profile storage isolation, and browser-controlled WebAssembly proposals.
 - Validation: GitHub Actions passed on Node.js 18, 20, and 22: 71 core, 19 page-runtime, 11 service-worker, and 145 end-to-end assertions (246 total), 0 failures. The optional WebSocket end-to-end test was skipped because the mock `ws` package was unavailable.
+
+### Fixed: browser tab creation, switching, and shared profile state
+- `client.js`: capture the proxy origin's native profile storage before installing per-site Web Storage views, then expose a narrow `sl:browser:`-key-only bridge for the Slipstream UI.
+- `browser-ui.js`: use the shared browser profile store and unpartitioned per-window tab ID; make New Tab create a distinct tab record, tab selection update the active ID before navigation, and closing the active tab select a neighbor or create a replacement.
+- Regression coverage: `client.test.js` verifies browser profile data and the active tab ID survive site partition changes while ordinary site keys remain blocked from the bridge; `e2e.js` checks the shared-storage and tab lifecycle hooks are served.
+- Chromium reference reviewed: `TabStripModel` separates adding tab contents from changing the active selection. Slipstream applies that state separation without copying Chromium source.
+- Validation: GitHub Actions pending for this commit. The repository has no real-browser automation in its current test suite, so visual click behavior still needs a manual browser smoke test.
