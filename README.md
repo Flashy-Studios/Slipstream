@@ -4,7 +4,7 @@ Slipstream is a reusable Node.js HTTP(S) proxy engine. It is a library/server co
 
 ## Status
 
-The repository currently contains the URL/HTML/JavaScript processing core and the Node HTTP server. The browser runtime and service-worker integration are not implemented. Consequently, this version is **not a complete browser proxy** and should not be described as compatible with all websites.
+The repository now includes a first browser runtime and service worker alongside the URL/HTML/JavaScript core and Node HTTP server. This is an initial integration milestone, not proof of universal browser or website compatibility.
 
 ## Architecture
 
@@ -12,7 +12,7 @@ Slipstream currently exposes a URL-addressed web-proxy endpoint: the destination
 
 WebSocket connections use the same Node.js HTTP server and listening port. The server handles the HTTP `Upgrade: websocket` handshake, opens the upstream connection, relays the 101 response, and pipes bytes in both directions. A separate WebSocket server is not required for this tunnel architecture. WSS uses the HTTPS transport to the upstream.
 
-This is not yet a conventional host-mapped reverse proxy (where an operator maps an incoming hostname or path prefix to a configured upstream application). It is also not yet a complete browser proxy: browser runtime and service-worker files are still absent. Those are separate milestones and must not be conflated.
+This is not a conventional host-mapped reverse proxy (where an operator maps an incoming hostname or path prefix to a configured upstream application). The browser integration is intentionally scoped to requests made through the Slipstream origin; unrelated cross-origin browser requests are not automatically intercepted.
 
 ## Requirements
 
@@ -69,17 +69,26 @@ The proxy can make requests to arbitrary public HTTP(S) destinations. That is a 
 
 **Do not expose this server directly to the public internet without authentication.** Use `authorize` or an authenticated application gateway, enforce per-user quotas and request limits, and monitor outbound traffic. Keep private-address blocking enabled. The standalone CLI binds only to loopback; network deployments should create and configure the server programmatically. Do not use it to evade network, account, or content access controls.
 
+## Browser integration status
+
+- `client.js` provides the virtual Location shim, site-partitioned Web Storage, and History API URL mapping.
+- `sw.js` handles same-origin requests within its registration scope, maps root-relative requests using the proxied page as context, and stores the simplified cookie jar in IndexedDB.
+- `server.js` serves `/sl/core.js` for the service worker to import. The HTML bootstrap registers `/sl/sw.js` at the origin root.
+- Browser behavior still needs real-browser testing. In particular, this first version does not transparently intercept unrelated cross-origin requests, does not rewrite every resource-bearing HTML/CSS construct, and does not guarantee compatibility with every website.
+
 ## Current limitations
 
-- `client.js` and `sw.js` are not present, so browser-side interception and navigation are not implemented.
 - The JavaScript rewriter is heuristic and is not a complete JavaScript parser.
 - The current tests use mock local upstreams; no browser compatibility matrix exists.
+- Cookie behavior is simplified and does not implement the complete browser cookie policy.
 - Performance measurements in the changelog are local microbenchmarks, not apples-to-apples comparisons with other proxy engines.
 
 ## Project files
 
 - `core.js` — URL codec, HTML rewriting, JavaScript tokenization/rewriting, cookie and storage helpers.
 - `server.js` — Node HTTP server, upstream transport, response handling, compression, cache, and WebSocket tunnel.
+- `client.js` — page-side virtual Location, storage partitioning, and History API integration.
+- `sw.js` — same-origin service-worker request mapping and cookie persistence.
 - `test.js` — core tests.
 - `e2e.js` — local end-to-end tests.
 - `CHANGELOG.md` — implementation history and known gaps.
