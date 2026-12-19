@@ -239,4 +239,4 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 
 ### Test fixture correction: SPA History API notifications
 - `client.test.js`: fake `pushState` / `replaceState` now update the mock Location like a browser, so the parent-frame URL notification assertion checks the transitioned URL.
-- Validation: GitHub Actions pending for this test-fixture correction.
+- Validation: GitHub Actions run [#50552643358](https://github.com/Flashy-Studios/Slipstream/actions/runs/50552643358) passed on Node.js 18, 20, and 22: 72 core, 31 client, 11 service-worker, and 159 end-to-end assertions (273 total), 0 failures.
