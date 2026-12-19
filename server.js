@@ -100,7 +100,7 @@ function createProxy(o = {}) {
     maxFreeSockets: Math.min(opt.maxFreeSockets, opt.maxSockets), keepAliveMsecs: opt.keepAliveMsecs };
   const agents = { 'http:': new http.Agent(agentOptions), 'https:': new https.Agent(agentOptions) };
   const cache = new LRU(opt.cacheBytes);
-  const stats = { requests: 0, denied: 0, cacheHits: 0, revalidated: 0, upstream: 0, rewrittenHtml: 0, rewrittenJs: 0 };
+  const stats = { requests: 0, denied: 0, cacheHits: 0, revalidated: 0, upstream: 0, rewrittenHtml: 0, rewrittenJs: 0, rewrittenCss: 0 };
 
   /* static assets: one client bundle (core + client), precompressed once at startup */
   const rd = f => { try { return fs.readFileSync(path.join(opt.dir, f)); } catch (e) { return null; } };
@@ -214,7 +214,7 @@ function createProxy(o = {}) {
       return sendEntry(req, res, ent);
     }
     const ct = (uh['content-type'] || '').toLowerCase();
-    let kind = st >= 200 && st < 300 && st !== 204 && st !== 206 ? (/text\/html|application\/xhtml\+xml/.test(ct) ? 'html' : /javascript|ecmascript/.test(ct) ? 'js' : null) : null;
+    let kind = st >= 200 && st < 300 && st !== 204 && st !== 206 ? (/text\/html|application\/xhtml\+xml/.test(ct) ? 'html' : /javascript|ecmascript/.test(ct) ? 'js' : /text\/css/.test(ct) ? 'css' : null) : null;
     if (kind && /charset=["']?utf-?16/.test(ct)) kind = null;
     const ce = (uh['content-encoding'] || '').toLowerCase().trim();
     let dec = null;
@@ -234,7 +234,7 @@ function createProxy(o = {}) {
 
     if (kind === 'html') {
       stats.rewrittenHtml++;
-      const rw = S.htmlRewriter({ base: real.href, head: HEAD, js: S.rewriteJS });
+      const rw = S.htmlRewriter({ base: real.href, head: HEAD, js: S.rewriteJS, css: x => S.rewriteCSS(x, real.href) });
       const t = new Transform({
         transform(c, _e, cb) { try { cb(null, Buffer.from(rw.write(c.toString('latin1')), 'latin1')); } catch (e) { cb(e); } },
         flush(cb) { try { cb(null, Buffer.from(rw.end(), 'latin1')); } catch (e) { cb(e); } },
@@ -245,7 +245,8 @@ function createProxy(o = {}) {
       return pipeline(stages, noop);
     }
 
-    // JS: buffer (the tokenizer works on whole files), rewrite, hash, maybe cache
+    // JavaScript and CSS are buffered for deterministic rewriting. Oversized assets
+    // are passed through unchanged rather than consuming unbounded memory.
     const it = src[Symbol.asyncIterator](), chunks = []; let total = 0, over = false;
     for (;;) {
       const { value, done } = await it.next();
@@ -253,20 +254,22 @@ function createProxy(o = {}) {
       chunks.push(value); total += value.length;
       if (total > opt.maxRewriteBytes) { over = true; break; }
     }
-    if (over) {                                                       // too big: relay unmodified rather than hold it in memory
-      out['x-sl-warn'] = 'js-not-rewritten';
+    if (over) {
+      out['x-sl-warn'] = kind + '-not-rewritten';
       if (enc) out['content-encoding'] = enc;
       res.writeHead(st, out);
       const rest = Readable.from((async function* () { for (const c of chunks) yield c; for (;;) { const { value, done } = await it.next(); if (done) return; yield value; } })());
       const stages = [rest]; if (enc) stages.push(compressor(enc)); stages.push(res);
       return pipeline(stages, noop);
     }
-    stats.rewrittenJs++;
-    const body = Buffer.from(S.rewriteJS(Buffer.concat(chunks).toString('latin1')), 'latin1');
-    const etag = 'W/"' + crypto.createHash('sha1').update(body).digest('base64url').slice(0, 16) + '-' + REWRITER + '"';
+    const source = Buffer.concat(chunks).toString('latin1');
+    const rewritten = kind === 'js' ? S.rewriteJS(source) : S.rewriteCSS(source, real.href);
+    if (kind === 'js') stats.rewrittenJs++; else stats.rewrittenCss++;
+    const body = Buffer.from(rewritten, 'latin1');
+    const etag = 'W/"' + crypto.createHash('sha1').update(body).digest('base64url').slice(0, 16) + '-' + (kind === 'js' ? REWRITER : 'css1') + '"';
     const cc = uh['cache-control'] || '';
-    const pol = S.fresh({ get: k => uh[k] });
-    const shareable = pol && !uh['set-cookie'] && req.method === 'GET' && !req.headers.range && !req.headers.authorization &&
+    const pol = kind === 'js' ? S.fresh({ get: k => uh[k] }) : null;
+    const shareable = kind === 'js' && pol && !uh['set-cookie'] && req.method === 'GET' && !req.headers.range && !req.headers.authorization &&
       (!req.headers['x-sl-cookie'] || /\b(?:public|immutable)\b|s-maxage/i.test(cc));
     if (shareable) {
       const e = { body, etag, type: uh['content-type'], cc: uh['cache-control'], expires: uh.expires, lm: uh['last-modified'], uet: uh.etag, until: pol.until, bytes: body.length, variants: {} };
