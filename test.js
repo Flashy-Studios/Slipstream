@@ -31,7 +31,7 @@ const DOC = '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="
   '<a href="/x?y=1">x</a><a href=\'https://other.com/p\'>o</a><a href="//cdn.com/z">p</a><a href=rel>rel</a>' +
   '<form action="/go"></form><iframe src="/f"></iframe><meta http-equiv="refresh" content="0; url=/next">' +
   '<script>var a=location.href; if(x.location){}</script><script src="/a.js" integrity="sha384-zzz"></script>' +
-  '<script type="application/json">{"location":"x"}</script><style>a{content:"<a href=\'/no\'>"}</style>' +
+  '<script type="application/json">{"location":"x"}</script><style>a{background:url(font.woff2);content:"<a href=\'/no\'>"}</style>' +
   '<textarea><a href="/ta"></textarea><!-- <a href="/c"> --><img src="/i.png"></body></html>';
 function rw(doc, chunks) {
   const r = S.htmlRewriter({ base: 'https://example.com/dir/page', head: HEAD, js: S.rewriteJS });
@@ -51,6 +51,7 @@ has('<a href="/~https:example.com/x?y=1">', 'root-relative anchor');
 has("<a href='/~https:other.com/p'>", 'absolute anchor, single quotes preserved');
 has('<a href="/~https:cdn.com/z">', 'protocol-relative anchor');
 has('<a href=/~https:example.com/app/rel>', 'relative anchor resolves against the document base href');
+has('url(/~https:example.com/app/font.woff2)', 'inline CSS URL resolves against the document base href');
 has('<form action="/~https:example.com/go">', 'form action');
 has('<iframe src="/~https:example.com/f">', 'iframe src');
 has('content="0; url=/~https:example.com/next"', 'meta refresh');
