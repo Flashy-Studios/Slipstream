@@ -78,7 +78,14 @@ async function notifyClient(clientId, url) {
   if (!clientId) return;
   try {
     const client = await self.clients.get(clientId);
-    if (client) client.postMessage({ type: 'sl:cookie-state', cookies: visibleCookies(url) });
+    if (!client) return;
+    let pageURL = url;
+    try {
+      const page = new URL(client.url);
+      const decoded = Slip.decode(page.pathname, page.search);
+      if (decoded) pageURL = new URL(decoded);
+    } catch (_) { /* Fall back to the request URL. */ }
+    client.postMessage({ type: 'sl:cookie-state', cookies: visibleCookies(pageURL) });
   } catch (_) { /* The page may have navigated away. */ }
 }
 
