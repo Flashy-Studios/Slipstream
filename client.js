@@ -189,12 +189,44 @@
   }
   if (typeof native.WebSocket === 'function') {
     function SlipstreamWebSocket(url, protocols) {
-      const mapped = mapURL(url, true);
-      return protocols === undefined ? new native.WebSocket(mapped) : new native.WebSocket(mapped, protocols);
+      const mapped = new URL(mapURL(url, true));
+      const real = S.decode(mapped.pathname, mapped.search);
+      if (real) {
+        try {
+          const upstream = new URL(real);
+          const cookie = cookieJar.header(upstream, Date.now(), true);
+          if (cookie) mapped.searchParams.set('__slc', cookie);
+        } catch (_) {}
+      }
+      return protocols === undefined ? new native.WebSocket(mapped.href) : new native.WebSocket(mapped.href, protocols);
     }
     SlipstreamWebSocket.prototype = native.WebSocket.prototype;
     try { Object.setPrototypeOf(SlipstreamWebSocket, native.WebSocket); } catch (_) {}
     g.WebSocket = SlipstreamWebSocket;
+  }
+  for (const name of ['Worker', 'SharedWorker']) {
+    const Original = g[name];
+    if (typeof Original !== 'function') continue;
+    function SlipstreamWorker(url, options) {
+      const mapped = mapURL(url, false);
+      return options === undefined ? new Original(mapped) : new Original(mapped, options);
+    }
+    SlipstreamWorker.prototype = Original.prototype;
+    try { Object.setPrototypeOf(SlipstreamWorker, Original); } catch (_) {}
+    g[name] = SlipstreamWorker;
+  }
+  if (g.navigator && g.navigator.serviceWorker) {
+    try {
+      Object.defineProperty(g.navigator.serviceWorker, 'register', {
+        configurable: true,
+        value() {
+          return Promise.reject(new DOMException(
+            'Service-worker registration is managed by Slipstream for proxied pages.',
+            'SecurityError'
+          ));
+        }
+      });
+    } catch (_) { /* The browser may expose a non-configurable method. */ }
   }
   if (typeof native.open === 'function') {
     g.open = function (url, target, features) {
