@@ -191,3 +191,15 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - `client.js`: resolve relative programmatic request URLs against the decoded upstream `document.baseURI`, and distinguish explicit `/~` proxy URLs from relative path names that happen to resolve under the proxy URL path.
 - `client.test.js`: add a regression test for `fetch('relative.json')` on a page with an upstream `<base href>`.
 - Validation: latest GitHub Actions run passed all three Node.js matrix versions (18, 20, 22): 71 core, 19 client runtime, 11 service worker, and 135 end-to-end assertions; 0 failures. The optional WebSocket integration test remains skipped in CI because its mock `ws` dependency is unavailable.
+
+
+### Added: Slipstream-branded Chromium-inspired browser interface
+- `browser.html`: added a New Tab entry page served at `/`, `/browser`, and the service-worker-safe internal route `/sl/browser`.
+- `browser-ui.js`: added the Slipstream-branded browser shell, tab strip, address/search bar, navigation controls, New Tab shortcuts, bookmarks, site-scoped history, theme/search settings, keyboard shortcuts, and a custom right-click menu.
+- Developer features: added a page-source panel backed by the server's `x-sl-view-source` raw-response path, plus a lightweight DOM/CSS inspector with element picking, DOM outline, attributes, and selected computed styles.
+- Extensions: added a local app-extension manager for user-authored CSS/JavaScript snippets scoped to matching hostnames. These are Slipstream page snippets, not Chrome Web Store extensions.
+- `server.js`: serve the browser page and UI assets, inject the Slipstream toolbar into proxied HTML, bypass response rewriting and rewritten-asset caching for source-view requests.
+- JavaScript/WebAssembly: added a UI capability panel that reports what the host browser supports; kept JavaScript processing within the existing rewrite pipeline and added an end-to-end test proving `application/wasm` module bytes and MIME type pass through unchanged.
+- Tests: added root/new-tab/browser-ui route checks, toolbar-injection and raw-source checks, WebAssembly pass-through coverage, and `node --check browser-ui.js` to `npm test`.
+- Documentation: documented the browser-style interface and clearly stated limitations around native Chrome tabs, Chrome extensions, DevTools, profile storage isolation, and browser-controlled WebAssembly proposals.
+- Validation: GitHub Actions passed on Node.js 18, 20, and 22: 71 core, 19 page-runtime, 11 service-worker, and 145 end-to-end assertions (246 total), 0 failures. The optional WebSocket end-to-end test was skipped because the mock `ws` package was unavailable.
