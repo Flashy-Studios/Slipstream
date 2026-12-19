@@ -50,7 +50,7 @@ has('<base href="/~https:example.com/app/">', 'base rewritten');
 has('<a href="/~https:example.com/x?y=1">', 'root-relative anchor');
 has("<a href='/~https:other.com/p'>", 'absolute anchor, single quotes preserved');
 has('<a href="/~https:cdn.com/z">', 'protocol-relative anchor');
-has('<a href=/~https:example.com/dir/rel>', 'relative anchor resolved against page URL');
+has('<a href=/~https:example.com/app/rel>', 'relative anchor resolves against the document base href');
 has('<form action="/~https:example.com/go">', 'form action');
 has('<iframe src="/~https:example.com/f">', 'iframe src');
 has('content="0; url=/~https:example.com/next"', 'meta refresh');
