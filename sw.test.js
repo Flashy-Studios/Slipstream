@@ -55,10 +55,17 @@ async function main() {
   };
   const networkFetch = async (url, init) => {
     calls.push({ url, init });
-    return new Response('ok', {
-      status: 200,
-      headers: { 'x-sl-sc': JSON.stringify(['sid=abc; Path=/']) }
-    });
+    const pathname = new URL(url, 'http://proxy.test').pathname;
+    if (pathname.endsWith('/redirect-start')) {
+      return new Response(null, {
+        status: 302,
+        headers: {
+          location: '/~https:sub.example.com/redirected',
+          'x-sl-sc': JSON.stringify(['sid=abc; Domain=example.com; Path=/'])
+        }
+      });
+    }
+    return new Response('ok', { status: 200 });
   };
   const context = {
     self,
@@ -134,7 +141,31 @@ async function main() {
   assert.match(calls[3].init.headers.get('x-sl-cookie'), /theme=dark/,
     'document.cookie writes are stored for later upstream requests');
 
-  console.log('service worker: 8 passed, 0 failed');
+  const redirectEvent = {
+    request: {
+      url: 'http://proxy.test/~https:example.com/redirect-start',
+      referrer: '',
+      method: 'GET',
+      headers: new Headers(),
+      mode: 'cors',
+      cache: 'default',
+      redirect: 'follow',
+      referrerPolicy: 'strict-origin'
+    },
+    clientId: client.id,
+    resultingClientId: '',
+    respondWith(promise) { this.responsePromise = promise; }
+  };
+  handlers.fetch(redirectEvent);
+  const redirectResult = await redirectEvent.responsePromise;
+  assert.equal(redirectResult.status, 200,
+    'manual redirect handler follows the next proxied response');
+  assert.equal(calls[4].init.redirect, 'manual',
+    'service worker obtains each redirect hop explicitly');
+  assert.match(calls[5].init.headers.get('x-sl-cookie'), /sid=abc/,
+    'cookie set on one hop is re-evaluated for the redirected subdomain');
+
+  console.log('service worker: 11 passed, 0 failed');
 }
 
 main().catch(error => {
