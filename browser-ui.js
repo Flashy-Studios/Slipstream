@@ -1,6 +1,4 @@
-/* Slipstream browser-style UI.
- * A web-app shell inspired by Chromium browser patterns. It is not a native browser.
- */
+/* Slipstream single-page search and proxy workspace. */
 (function () {
   'use strict';
   if (window.__slipstreamBrowserUI) return;
@@ -8,7 +6,11 @@
 
   function boot() {
     const doc = document;
-    const isHome = doc.body && doc.body.dataset.slipstreamHome === 'true';
+    let isHome = !!(doc.body && doc.body.dataset.slipstreamHome === 'true');
+    let activeURL = '';
+    let activeLocalPath = '';
+    let activeTitle = '';
+    let returnView = null;
     const host = doc.createElement('div');
     host.id = 'slipstream-browser-ui';
     const shadow = host.attachShadow({ mode: 'open' });
@@ -66,22 +68,8 @@
     }
     let currentTabId = tabId();
 
-    function currentURL() {
-      try {
-        if (window.SlipstreamClient && window.SlipstreamClient.decode) {
-          const v = window.SlipstreamClient.decode(location.pathname, location.search);
-          if (v) {
-            const url = new URL(v);
-            url.hash = location.hash || '';
-            return url.href;
-          }
-        }
-        const m = /^\/~(https?):([^/?#]+)(.*)$/.exec(location.pathname);
-        if (m) return m[1] + '://' + m[2] + (m[3] || '/') + location.search + location.hash;
-      } catch (_) {}
-      return '';
-    }
-    function isProxied() { return !!currentURL(); }
+    function currentURL() { return activeURL; }
+    function isProxied() { return !!activeURL; }
     function proxyPath(url) {
       const u = new URL(url);
       if (!/^https?:$/.test(u.protocol)) throw new Error('Only HTTP and HTTPS destinations are supported.');
@@ -116,12 +104,12 @@
       try {
         const url = normaliseInput(value);
         if (!url) return;
-        location.assign(proxyPath(url));
+        openProxyURL(url);
       } catch (e) { alert('Slipstream could not open that address: ' + e.message); }
     }
     function setPageRecord() {
       const url = currentURL();
-      const record = { id: currentTabId, url: url || location.origin + '/sl/browser', title: isHome ? 'New Tab' : (doc.title || hostName(url)), updatedAt: Date.now() };
+      const record = { id:currentTabId, url:url || location.origin + (activeLocalPath || '/sl/browser'), title:isHome?'New Tab':activeTitle || (activeLocalPath?'Slipstream Settings':hostName(url)), updatedAt:Date.now() };
       state.tabs = state.tabs.filter(t => t.id !== currentTabId);
       state.tabs.unshift(record);
       state.tabs = state.tabs.slice(0, MAX_TABS);
@@ -132,7 +120,6 @@
       }
       saveState();
     }
-    setPageRecord();
 
     const css = [
       ':host{all:initial;color-scheme:light dark;font:13px/1.4 Arial,Helvetica,sans-serif}',
@@ -162,8 +149,9 @@
       '.toolbar-actions{display:flex;align-items:center;gap:2px}',
       '.profile{width:29px;height:29px;border-radius:50%;background:#e8f0fe;color:#174ea6;border:0;font-size:13px;font-weight:bold;cursor:pointer}',
       '.bookmark.on{color:var(--blue)}',
-      '.spacer{height:90px;pointer-events:none}',
-      '.home{pointer-events:auto;min-height:calc(100vh - 90px);display:flex;align-items:center;flex-direction:column;padding:clamp(70px,15vh,150px) 20px 60px;background:var(--page);color:var(--fg)}',
+      '.viewer-wrap{position:fixed;inset:90px 0 0;z-index:2;background:var(--page);pointer-events:auto}',
+      '.viewer{display:block;width:100%;height:100%;border:0;background:var(--page)}',
+      '.home{position:fixed;inset:90px 0 0;overflow:auto;pointer-events:auto;display:flex;align-items:center;flex-direction:column;padding:clamp(70px,15vh,150px) 20px 60px;background:var(--page);color:var(--fg)}',
       '.brand{display:flex;align-items:center;gap:13px;margin:0 0 31px;font-size:clamp(38px,5vw,54px);font-weight:500;letter-spacing:-2px}',
       '.brand-mark{width:54px;height:54px;border-radius:17px;display:grid;place-items:center;background:linear-gradient(145deg,#6ea8ff,#1a73e8);color:#fff;font-size:35px;font-weight:700;letter-spacing:-3px;box-shadow:0 4px 14px #1a73e82e}',
       '.searchbox{width:min(584px,94vw);height:54px;display:flex;align-items:center;gap:13px;padding:0 17px;border:1px solid var(--line);border-radius:28px;background:var(--bar);box-shadow:0 1px 5px #00000014}',
@@ -210,7 +198,7 @@
       '.suggestion:hover,.suggestion.active{background:var(--hover)}',
       '.suggestion span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.hidden{display:none!important}',
-      '@media(max-width:650px){.tabs{height:36px}.tab{min-width:70px;padding:0 6px}.toolbar{height:49px;padding:0 5px}.toolbar .optional{display:none}.address-wrap{height:36px}.home{padding-top:90px}.brand{font-size:40px}.brand-mark{width:47px;height:47px}.suggestions{left:8px;right:8px;top:86px}.spacer{height:85px}}'
+      '@media(max-width:650px){.tabs{height:36px}.tab{min-width:70px;padding:0 6px}.toolbar{height:49px;padding:0 5px}.toolbar .optional{display:none}.address-wrap{height:36px}.home{padding-top:90px}.brand{font-size:40px}.brand-mark{width:47px;height:47px}.suggestions{left:8px;right:8px;top:86px}}'
     ].join('\n');
 
     const template = '<style id="sl-style"></style>' +
@@ -231,6 +219,7 @@
       '<div class="suggestions hidden" id="suggestions"></div>' +
       '<div class="panel hidden" id="panel"></div>' +
       '<div class="context hidden" id="context"></div>' +
+      '<div class="viewer-wrap hidden" id="viewer-wrap"><iframe class="viewer" id="viewer" title="Web content" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>' +
       '</div>' +
       '<div class="home hidden" id="home">' +
       '<div class="brand"><span class="brand-mark">S</span><span>Slipstream</span></div>' +
@@ -247,6 +236,8 @@
     const suggestionBox = $('suggestions');
     const tabStrip = $('tabs');
     const home = $('home');
+    const viewerWrap = $('viewer-wrap');
+    const viewer = $('viewer');
 
     function applyTheme() {
       const dark = state.settings.theme === 'dark' ||
@@ -254,39 +245,71 @@
       const vars = dark ?
         '--fg:#e8eaed;--muted:#9aa0a6;--bar:#202124;--tabs:#17181a;--page:#202124;--line:#3c4043;--address:#303134;--hover:#3c4043;--panel:#292a2d;--chip:#3c4043;--blue:#8ab4f8;--green:#81c995' :
         '--fg:#202124;--muted:#5f6368;--bar:#fff;--tabs:#dee1e6;--page:#f8f9fa;--line:#dadce0;--address:#f1f3f4;--hover:#f1f3f4;--panel:#fff;--chip:#e8eaed;--blue:#1a73e8;--green:#188038';
-      shadow.host;
       shadow.querySelector('.shell').style.cssText = vars;
       if (home) home.style.cssText = vars;
     }
-    function rememberTabId(value) {
-      try { if (session) session.setItem(TAB_KEY, value); } catch (_) {}
+    function showHome() {
+      activeURL=''; activeLocalPath=''; activeTitle=''; returnView=null; isHome=true;
+      viewerWrap.classList.add('hidden');
+      try { viewer.src='about:blank'; } catch (_) {}
+      home.classList.remove('hidden'); closePanel(); hideSuggestions();
+      setPageRecord(); renderTabs(); updateAddress(); renderShortcuts();
+    }
+    function openProxyURL(value) {
+      const url=new URL(value);
+      if (url.protocol!=='http:' && url.protocol!=='https:') throw new Error('Only HTTP and HTTPS destinations are supported.');
+      activeURL=url.href; activeLocalPath=''; activeTitle=hostName(activeURL); returnView=null; isHome=false;
+      home.classList.add('hidden'); viewerWrap.classList.remove('hidden');
+      const target=proxyPath(activeURL);
+      if (viewer.getAttribute('src')!==target) viewer.src=target;
+      closePanel(); hideSuggestions(); setPageRecord(); renderTabs(); updateAddress();
+    }
+    function openLocalPage(path,title,restoring) {
+      if (typeof path!=='string' || !path.startsWith('/sl/')) return;
+      if (path==='/sl/settings' && !restoring && activeLocalPath!=='/sl/settings')
+        returnView={url:activeURL,localPath:activeLocalPath,title:activeTitle,isHome};
+      activeURL=''; activeLocalPath=path; activeTitle=title || 'Slipstream Settings'; isHome=false;
+      home.classList.add('hidden'); viewerWrap.classList.remove('hidden');
+      if (viewer.getAttribute('src')!==path) viewer.src=path;
+      closePanel(); hideSuggestions(); setPageRecord(); renderTabs(); updateAddress();
+    }
+    function closeSettingsView() {
+      const previous=returnView; returnView=null;
+      if (!previous || previous.isHome) return showHome();
+      if (previous.localPath) return openLocalPage(previous.localPath,previous.title,true);
+      if (previous.url) return openProxyURL(previous.url);
+      showHome();
+    }
+    function syncViewerState() {
+      if (isHome) return;
+      if (activeLocalPath) {
+        try { activeTitle=viewer.contentDocument.title || activeTitle; } catch (_) {}
+      } else {
+        try {
+          const frameWindow=viewer.contentWindow;
+          const decoded=frameWindow.SlipstreamClient && frameWindow.SlipstreamClient.decode(frameWindow.location.pathname,frameWindow.location.search);
+          if (decoded) {
+            const parsed=new URL(decoded); parsed.hash=frameWindow.location.hash || ''; activeURL=parsed.href;
+          }
+          activeTitle=viewer.contentDocument.title || hostName(activeURL);
+          runExtensions(viewer.contentDocument,activeURL);
+        } catch (_) {}
+      }
+      setPageRecord(); renderTabs(); updateAddress();
     }
     function openNewTab() {
-      const nextId = id();
-      currentTabId = nextId;
-      rememberTabId(nextId);
-      state.tabs = state.tabs.filter(t => t.id !== nextId);
-      state.tabs.unshift({ id: nextId, url: location.origin + '/sl/browser', title: 'New Tab', updatedAt: Date.now() });
-      state.tabs = state.tabs.slice(0, MAX_TABS);
-      saveState();
-      if (isHome) {
-        renderTabs();
-        updateAddress();
-      } else {
-        location.assign('/sl/browser');
-      }
+      const nextId=id(); currentTabId=nextId; rememberTabId(nextId);
+      state.tabs=state.tabs.filter(t=>t.id!==nextId);
+      state.tabs.unshift({id:nextId,url:location.origin+'/sl/browser',title:'New Tab',updatedAt:Date.now()});
+      state.tabs=state.tabs.slice(0,MAX_TABS); saveState(); showHome();
     }
-    function activateTab(tab) {
-      if (!tab || !tab.id || !tab.url || tab.id === currentTabId) return;
-      currentTabId = tab.id;
-      rememberTabId(tab.id);
-      saveState();
-      const target = tab.url.startsWith(location.origin) ? tab.url : proxyPath(tab.url);
-      if (target !== location.href) location.assign(target);
-      else {
-        renderTabs();
-        updateAddress();
-      }
+    function activateTab(tab,force) {
+      if (!tab || !tab.id || (tab.id===currentTabId && !force)) return;
+      currentTabId=tab.id; rememberTabId(tab.id); saveState();
+      let parsed; try { parsed=new URL(tab.url || '/sl/browser',location.origin); } catch (_) { return; }
+      if (parsed.origin===location.origin && (parsed.pathname==='/' || parsed.pathname==='/sl/browser')) showHome();
+      else if (parsed.origin===location.origin && parsed.pathname==='/sl/settings') openLocalPage('/sl/settings','Slipstream Settings');
+      else openProxyURL(tab.url);
     }
     function closeTab(tab) {
       const index = state.tabs.findIndex(item => item.id === tab.id);
@@ -326,11 +349,12 @@
     }
     function updateAddress() {
       const u = currentURL();
-      address.value = isHome ? '' : u || location.href;
-      $('secure').textContent = u && u.startsWith('https:') ? '◈' : 'ⓘ';
-      $('secure').title = u && u.startsWith('https:') ? 'Secure upstream connection' : 'Connection information';
-      const saved = state.bookmarks.some(b => b.url === u);
-      shadow.querySelector('[data-action="bookmark"]').classList.toggle('on', saved);
+      address.value=isHome?'':u || activeLocalPath || 'Slipstream';
+      $('secure').textContent=u && u.startsWith('https:')?'◈':'ⓘ';
+      $('secure').title=u && u.startsWith('https:')?'Secure upstream connection':'Slipstream internal page';
+      const saved=!!u && state.bookmarks.some(b=>b.url===u);
+      const bookmark=shadow.querySelector('[data-action="bookmark"]');
+      bookmark.classList.toggle('on',saved); bookmark.disabled=!u;
     }
     function renderShortcuts() {
       const holder = $('shortcuts');
@@ -340,7 +364,7 @@
         { name:'Bookmarks', glyph:'☆', action:()=>showPanel('bookmarks') },
         { name:'History', glyph:'◷', action:()=>showPanel('history') },
         { name:'Extensions', glyph:'◇', action:()=>showPanel('extensions') },
-        { name:'Settings', glyph:'⚙', action:()=>location.assign('/sl/settings') }
+        { name:'Settings', glyph:'⚙', action:()=>openLocalPage('/sl/settings','Slipstream Settings') }
       ];
       state.bookmarks.slice(0,4).forEach(b => common.unshift({ name:hostName(b.url), glyph:hostName(b.url).charAt(0).toUpperCase(), action:()=>navigate(b.url) }));
       common.slice(0,8).forEach(item => {
@@ -390,7 +414,7 @@
         ['Developer tools','Ctrl+Shift+I',()=>showPanel('inspect')],
         ['View page source','Ctrl+U',()=>showPanel('source')],
         ['JavaScript & WebAssembly','',()=>showPanel('wasm')],
-        ['Settings','',()=>location.assign('/sl/settings')],
+        ['Settings','',()=>openLocalPage('/sl/settings','Slipstream Settings')],
         ['About Slipstream','',()=>showPanel('about')]
       ].forEach(x=>addListItem(x[0],x[1],x[2]));
     }
@@ -435,9 +459,9 @@
       panel.appendChild(add);
       const warning=doc.createElement('p');warning.className='muted';warning.textContent='Only install scripts you wrote or trust. Page scripts can see and change page content.';panel.appendChild(warning);
     }
-    function renderSettings() { location.assign('/sl/settings'); }
+    function renderSettings() { openLocalPage('/sl/settings','Slipstream Settings'); }
     function renderAbout() {
-      addListItem('Slipstream','Browser-style web workspace',()=>{});
+      addListItem('Slipstream','Search and proxy workspace',()=>{});
       addListItem('Rendering engine','Your installed host browser engine',()=>{});
       addListItem('Proxy engine','Slipstream Node.js HTTP(S) and WebSocket proxy',()=>{});
       const note=doc.createElement('p');note.className='muted';note.textContent='This interface does not replace the host browser, its security model, native extensions, or operating-system features.';panel.appendChild(note);
@@ -505,20 +529,21 @@
       else state.bookmarks.unshift({url,title:doc.title||hostName(url),createdAt:Date.now()});
       saveState();updateAddress();renderShortcuts();
     }
-    function runExtensions() {
-      const url=currentURL();if(!url)return;
-      let target;try{target=new URL(url);}catch(_){return;}
-      state.extensions.filter(ext=>ext.enabled&&(!ext.match||target.hostname===ext.match||target.hostname.endsWith('.'+ext.match))).forEach(ext=>{
-        if(ext.css){const style=doc.createElement('style');style.dataset.slExtension=ext.id;style.textContent=ext.css;(doc.head||doc.documentElement).appendChild(style);}
-        if(ext.js){const script=doc.createElement('script');script.dataset.slExtension=ext.id;script.textContent='try{\\n'+ext.js+'\\n}catch(e){console.error("Slipstream extension "+'+JSON.stringify(ext.name)+',e)}';(doc.head||doc.documentElement).appendChild(script);script.remove();}
+    function runExtensions(targetDoc,targetURL) {
+      const url=targetURL || currentURL(); if(!url)return;
+      let target; try { target=new URL(url); } catch (_) { return; }
+      const pageDoc=targetDoc || doc;
+      state.extensions.filter(ext=>ext.enabled && (!ext.match || target.hostname===ext.match || target.hostname.endsWith('.'+ext.match))).forEach(ext=>{
+        if(ext.css){const style=pageDoc.createElement('style');style.dataset.slExtension=ext.id;style.textContent=ext.css;(pageDoc.head||pageDoc.documentElement).appendChild(style);}
+        if(ext.js){const script=pageDoc.createElement('script');script.dataset.slExtension=ext.id;script.textContent='try{\\n'+ext.js+'\\n}catch(e){console.error("Slipstream extension "+'+JSON.stringify(ext.name)+',e)}';(pageDoc.head||pageDoc.documentElement).appendChild(script);script.remove();}
       });
     }
     function menuAt(x,y) {
       context.textContent='';
       const items=[
-        ['Back','Alt+←',()=>history.back()],
-        ['Forward','Alt+→',()=>history.forward()],
-        ['Reload','Ctrl+R',()=>location.reload()],
+        ['Back','Alt+←',()=>activeLocalPath==='/sl/settings'?closeSettingsView():viewer.contentWindow.history.back()],
+        ['Forward','Alt+→',()=>viewer.contentWindow.history.forward()],
+        ['Reload','Ctrl+R',()=>viewer.contentWindow.location.reload()],
         ['Bookmark this page','',toggleBookmark],
         ['View page source','Ctrl+U',()=>showPanel('source')],
         ['Inspect','Ctrl+Shift+I',()=>showPanel('inspect')]
@@ -541,9 +566,9 @@
       suggestionBox.classList.remove('hidden');
     }
     function handleAction(action) {
-      if(action==='back')history.back();
-      else if(action==='forward')history.forward();
-      else if(action==='reload')location.reload();
+      if(action==='back') { if(activeLocalPath==='/sl/settings') closeSettingsView(); else if(!isHome) viewer.contentWindow.history.back(); }
+      else if(action==='forward') { if(!isHome && !activeLocalPath) viewer.contentWindow.history.forward(); }
+      else if(action==='reload') { if(!isHome) viewer.contentWindow.location.reload(); }
       else if(action==='home')openNewTab();
       else if(action==='bookmark')toggleBookmark();
       else if(action==='extensions')showPanel('extensions');
@@ -578,17 +603,21 @@
       else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='u'){e.preventDefault();showPanel('source');}
       else if(e.key==='Escape'){hideSuggestions();context.classList.add('hidden');}
     });
-    if(!isHome){
-      const spacer=doc.createElement('div');spacer.setAttribute('aria-hidden','true');spacer.style.cssText='height:90px;display:block;width:100%;pointer-events:none';
-      doc.body.insertBefore(spacer,doc.body.firstChild);
-      runExtensions();
-    } else {
-      home.classList.remove('hidden');
-      $('home-input').focus({preventScroll:true});
-      renderShortcuts();
-    }
+    home.classList.remove('hidden');
+    viewer.addEventListener('load',syncViewerState);
+    window.addEventListener('message',event=>{
+      if(event.source!==viewer.contentWindow || event.origin!==location.origin)return;
+      const data=event.data||{};
+      if(data.type==='sl:settings-close' && activeLocalPath==='/sl/settings') closeSettingsView();
+      else if(data.type==='sl:frame-url' && !isHome && !activeLocalPath && typeof data.url==='string'){
+        try{const next=new URL(data.url);if(next.protocol==='http:'||next.protocol==='https:'){activeURL=next.href;activeTitle=hostName(activeURL);setPageRecord();renderTabs();updateAddress();}}catch(_){}
+      }
+    });
     renderTabs();updateAddress();applyTheme();
-    if(isHome) $('home-input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();navigate($('home-input').value);}});
+    $('home-input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();navigate($('home-input').value);}});
+    const savedActiveTab=state.tabs.find(tab=>tab.id===currentTabId);
+    if(savedActiveTab)activateTab(savedActiveTab,true);
+    else{setPageRecord();renderTabs();updateAddress();renderShortcuts();}
     window.addEventListener('popstate',()=>{updateAddress();setPageRecord();renderTabs();});
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});

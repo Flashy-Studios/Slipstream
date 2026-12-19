@@ -8,6 +8,8 @@
     ['brave','Brave Search'],['ecosia','Ecosia'],['startpage','Startpage']
   ];
   const $ = id => document.getElementById(id);
+  const EMBEDDED = window.parent !== window;
+  if (EMBEDDED) document.documentElement.classList.add('embedded-settings');
   let state = loadState();
 
   function loadState() {
@@ -172,13 +174,14 @@
       renderSearchOptions();renderCustomEngines();updateProxyStatus();applyTheme();
       notice('Preferences reset. DuckDuckGo is your default search engine.');
     });
-    $('back-home').addEventListener('click',event=>{
-      try {
-        if(document.referrer&&new URL(document.referrer).origin===location.origin&&history.length>1){
-          event.preventDefault();history.back();
-        }
-      } catch (_) {}
-    });
+    function leaveSettings(event) {
+      if (EMBEDDED) {
+        event.preventDefault();
+        window.parent.postMessage({type:'sl:settings-close'},location.origin);
+      }
+    }
+    $('back-home').addEventListener('click',leaveSettings);
+    $('bottom-home').addEventListener('click',leaveSettings);
   }
   applyTheme();
   renderCustomEngines();

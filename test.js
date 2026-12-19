@@ -54,6 +54,8 @@ has('<a href=/~https:example.com/app/rel>', 'relative anchor resolves against th
 has('url(/~https:example.com/app/font.woff2)', 'inline CSS URL resolves against the document base href');
 has('<form action="/~https:example.com/go">', 'form action');
 has('<iframe src="/~https:example.com/f">', 'iframe src');
+const targetDoc=rw('<html><body><a href="/x" target="_blank">x</a><area href="/y" target="_parent"><form action="/go" target="_top"><button formaction="/submit" formtarget="_blank">go</button></form></body></html>');
+ok(targetDoc.includes('target="_self"') && !targetDoc.includes('target="_blank"') && !targetDoc.includes('target="_top"') && !targetDoc.includes('target="_parent"') && !targetDoc.includes('formtarget="_blank"'),'links and forms stay in the active viewer');
 has('content="0; url=/~https:example.com/next"', 'meta refresh');
 has('var a=__ssW(location).href; if(x.__sl){}', 'inline script rewritten');
 has('{"location":"x"}', 'JSON script untouched');

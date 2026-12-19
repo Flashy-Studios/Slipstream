@@ -90,6 +90,7 @@ function fixAttrs(name, s, c) {
         }
       }
     } else if (k === 'action' || k === 'formaction') nv = px(v, c);
+    else if ((k === 'target' || k === 'formtarget') && /^(?:a|area|form|input|button|base)$/.test(name)) nv = '_self';
     else if (k === 'src') {
       nv = px(v, c);
       if (name === 'script') hasSrc = true;

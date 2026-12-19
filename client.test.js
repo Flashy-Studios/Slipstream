@@ -28,7 +28,7 @@ async function main() {
     replace(value) { this.lastReplacement = value; },
     reload() { this.reloaded = true; }
   };
-  const sentMessages = [], fetchCalls = [], beaconCalls = [], openCalls = [];
+  const sentMessages = [], fetchCalls = [], beaconCalls = [], openCalls = [], frameMessages = [];
   const serviceWorker = {
     controller: { postMessage(value) { sentMessages.push(value); } },
     addEventListener(type, handler) { this[type] = handler; }
@@ -60,6 +60,8 @@ async function main() {
       serviceWorker,
       sendBeacon(url, data) { beaconCalls.push({ url, data }); return true; }
     },
+    parent: { postMessage(value, origin) { frameMessages.push({ value, origin }); } },
+    addEventListener(type, handler) { this[type]=handler; },
     history: {
       pushState(state, title, url) { this.last = { state, title, url }; },
       replaceState(state, title, url) { this.last = { state, title, url }; }
@@ -130,10 +132,12 @@ async function main() {
   win.history.pushState({}, '', '/next');
   assert.equal(win.history.last.url, '/~https:example.com/next',
     'History API uses virtual upstream URLs');
-
-  win.open('https://docs.example.test/start', '_blank');
-  assert.equal(openCalls.at(-1).url, 'http://proxy.test/~https:docs.example.test/start',
-    'window.open routes through Slipstream');
+  assert.equal(frameMessages.at(-1).value.type,'sl:frame-url','SPA History changes notify the shell');
+  assert.equal(frameMessages.at(-1).value.url,'https://example.com/next','SPA notifications use upstream URLs');
+  const popupResult=win.open('https://docs.example.test/start','_blank');
+  assert.equal(pageLocation.lastNavigation,'http://proxy.test/~https:docs.example.test/start','window.open stays in current viewer');
+  assert.equal(popupResult,null,'window.open does not create a popup');
+  assert.equal(openCalls.length,0,'native popup API is not invoked');
 
   assert.equal(win.navigator.sendBeacon('/events', 'ok'), true);
   assert.equal(beaconCalls.at(-1).url, 'http://proxy.test/~https:example.com/events',
@@ -155,7 +159,7 @@ async function main() {
   assert.equal(fetchCalls.at(-1).url, 'http://proxy.test/~https:base.example/base/relative.json',
     'relative fetch URLs resolve against the proxied document baseURI');
 
-  console.log('client runtime: 27 passed, 0 failed');
+  console.log('client runtime: 31 passed, 0 failed');
 }
 
 main().catch(error => {

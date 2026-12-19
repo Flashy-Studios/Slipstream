@@ -115,7 +115,8 @@ function createProxy(o = {}) {
   const bundle = pre(Buffer.concat([coreSrc, Buffer.from('\n'), clientSrc || Buffer.alloc(0)]));
   const bundleName = 'c.' + crypto.createHash('sha1').update(bundle.raw).digest('hex').slice(0, 10) + '.js';
   const sw = pre(rd('sw.js'));
-  const HEAD = '<script src="/sl/' + bundleName + '"></script><script src="/sl/browser-ui.js"></script>';
+  // Browser UI is loaded once by browser.html; proxied documents only need the site runtime.
+  const HEAD = '<script src="/sl/' + bundleName + '"></script>';
   const BOOT = '<!doctype html><meta charset=utf-8><title>Slipstream setup</title><noscript>JavaScript is required.</noscript><script>' +
     '(function(){function show(m){var b=document.body;if(!b){b=document.createElement("body");document.documentElement.appendChild(b)}b.textContent=m}' +
     'var k="sl_try",n=0;try{n=+sessionStorage.getItem(k)||0}catch(e){}' +
@@ -282,8 +283,8 @@ function createProxy(o = {}) {
     const body = Buffer.from(rewritten, 'latin1');
     const etag = 'W/"' + crypto.createHash('sha1').update(body).digest('base64url').slice(0, 16) + '-' + (kind === 'js' ? REWRITER : 'css1') + '"';
     const cc = uh['cache-control'] || '';
-    const pol = kind === 'js' ? S.fresh({ get: k => uh[k] }) : null;
-    const shareable = kind === 'js' && pol && !uh['set-cookie'] && req.method === 'GET' && !req.headers.range && !req.headers.authorization &&
+    const pol = (kind === 'js' || kind === 'css') ? S.fresh({ get: k => uh[k] }) : null;
+    const shareable = (kind === 'js' || kind === 'css') && pol && !uh['set-cookie'] && req.method === 'GET' && !req.headers.range && !req.headers.authorization &&
       (!req.headers['x-sl-cookie'] || /\b(?:public|immutable)\b|s-maxage/i.test(cc));
     if (shareable) {
       const e = { body, etag, type: uh['content-type'], cc: uh['cache-control'], expires: uh.expires, lm: uh['last-modified'], uet: uh.etag, until: pol.until, bytes: body.length, variants: {} };

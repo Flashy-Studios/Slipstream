@@ -227,3 +227,12 @@ The WebSocket test uses the `ws` package from `/opt/npm-tools` only as the mock 
 - `browser.html`: set the homepage title to `Slipstream Search`.
 - `e2e.js`: also verify the direct `/settings` alias.
 - Validation: GitHub Actions run [#50550052598](https://github.com/Flashy-Studios/Slipstream/actions/runs/50550052598) passed on Node.js 18, 20, and 22: 71 core, 27 client, 11 service-worker, and 156 end-to-end assertions (265 total), 0 failures. This run includes the direct `/settings` alias check.
+
+### Fixed: keep navigation inside Slipstream and reduce repeat overhead
+- `browser-ui.js`: search/address submissions, tabs, Settings, back/forward/reload, history, and bookmarks now use a persistent in-page viewer. The top-level Slipstream homepage URL stays fixed for these actions.
+- `settings.js` / `settings.css`: embedded Settings returns to the previous view through a same-origin message.
+- `core.js`: force link, area, form, and form-control targets to `_self`, keeping standard `_blank`, `_parent`, and `_top` targets in the active viewer.
+- `client.js`: route `window.open()` into the active viewer and notify the shell when proxied pages use History API navigation.
+- `server.js`: stop reinjecting the full browser UI into every proxied HTML response; only the page runtime is injected. Extend freshness-aware transformed-asset caching to CSS as well as JavaScript, keeping existing privacy, cookie, authorization, and range safeguards.
+- Regression coverage: `test.js` checks navigation targets; `client.test.js` checks SPA history notifications and popup routing; `e2e.js` checks the in-page shell, embedded Settings, and no duplicate UI injection.
+- Validation: GitHub Actions pending. These changes remove identified overhead, but no like-for-like Scramjet benchmark has been run; no speedup ratio is claimed.

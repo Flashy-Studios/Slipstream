@@ -108,6 +108,11 @@
     const u = new URL(mapped, g.location.href);
     return u.pathname + u.search + u.hash;
   };
+  function announceFrameURL() {
+    try {
+      if (g.parent && g.parent !== g) g.parent.postMessage({type:'sl:frame-url',url:current()+g.location.hash},g.location.origin);
+    } catch (_) {}
+  }
 
   const virtualLocation = S.makeLocation({
     href: current,
@@ -206,7 +211,9 @@
       const original = g.history[method];
       if (typeof original === 'function') {
         g.history[method] = function (state, title, url) {
-          return original.call(this, state, title, url == null ? url : encodeTarget(url));
+          const result=original.call(this,state,title,url==null?url:encodeTarget(url));
+          announceFrameURL();
+          return result;
         };
       }
     }
@@ -274,10 +281,13 @@
     } catch (_) { /* The browser may expose a non-configurable method. */ }
   }
   if (typeof native.open === 'function') {
-    g.open = function (url, target, features) {
-      return native.open.call(this, url == null ? url : mapURL(url, false), target, features);
+    g.open = function (url) {
+      if(url==null)return null;
+      try{g.location.assign(mapURL(url,false));}catch(_){}
+      return null;
     };
   }
+  if (typeof g.addEventListener==='function') g.addEventListener('popstate',announceFrameURL);
   if (native.sendBeacon && g.navigator) {
     try {
       g.navigator.sendBeacon = function (url, data) {
