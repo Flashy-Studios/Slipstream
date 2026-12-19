@@ -1,0 +1,15 @@
+{
+  "name": "slipstream-proxy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A reusable, zero-dependency Node.js HTTP(S) proxy engine",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --expose-internals test.js && node e2e.js"
+  }
+}
