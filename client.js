@@ -16,6 +16,16 @@
 
   const decodeCurrent = () => S.decode(g.location.pathname, g.location.search);
   const current = () => decodeCurrent() || g.location.href;
+  const currentBase = () => {
+    try {
+      if (g.document && g.document.baseURI) {
+        const base = new URL(g.document.baseURI);
+        const decoded = S.decode(base.pathname, base.search);
+        if (decoded) return decoded;
+      }
+    } catch (_) { /* Fall back to the document URL. */ }
+    return current();
+  };
   const siteKey = () => {
     try { return new URL(current()).origin; }
     catch (_) { return 'invalid'; }
@@ -45,13 +55,13 @@
       }
     } else {
       let real;
-      try { real = new URL(raw, current()); } catch (_) { return raw; }
+      try { real = new URL(raw, currentBase()); } catch (_) { return raw; }
       if (websocket) {
         if (real.protocol === 'http:') real.protocol = 'ws:';
         else if (real.protocol === 'https:') real.protocol = 'wss:';
         if (real.protocol !== 'ws:' && real.protocol !== 'wss:') return raw;
       }
-      const encoded = S.encode(real.href, current());
+      const encoded = S.encode(real.href, currentBase());
       if (!encoded) return raw;
       mapped = new URL(encoded, g.location.origin);
     }
@@ -247,6 +257,7 @@
     encode: encodeTarget,
     mapURL,
     decode: decodeCurrent,
-    site: siteKey
+    site: siteKey,
+    base: currentBase
   });
 })(typeof window !== 'undefined' ? window : self);
