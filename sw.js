@@ -1,6 +1,7 @@
 /* Slipstream service worker.
- * Routes requests made by a controlled, explicitly configured proxy origin.
- * It does not claim to intercept requests made to unrelated origins.
+ * Handles same-origin proxy URLs and maps unresolved root-relative resource
+ * requests using the controlled page URL. External targets are encoded by
+ * client.js and the HTML/CSS rewriters before they reach this worker.
  */
 'use strict';
 importScripts('/sl/core.js');
@@ -23,8 +24,9 @@ function openDb() {
   });
 }
 async function loadJar() {
+  let db;
   try {
-    const db = await openDb();
+    db = await openDb();
     const rows = await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const req = tx.objectStore(STORE_NAME).get('all');
@@ -32,12 +34,16 @@ async function loadJar() {
       req.onerror = () => reject(req.error);
     });
     jar.load(rows);
-    db.close();
-  } catch (_) { /* A session still works when persistent storage is unavailable. */ }
+  } catch (_) {
+    // The proxy can still operate for the current worker lifetime without IDB.
+  } finally {
+    if (db) db.close();
+  }
 }
 async function saveJar() {
+  let db;
   try {
-    const db = await openDb();
+    db = await openDb();
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).put(jar.dump(), 'all');
@@ -45,23 +51,54 @@ async function saveJar() {
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
     });
-    db.close();
-  } catch (_) { /* Cookie persistence is best-effort. */ }
+  } catch (_) {
+    // Persistence is best-effort; in-memory cookie handling still works.
+  } finally {
+    if (db) db.close();
+  }
 }
 async function ensureReady() {
   if (!ready) ready = loadJar();
   return ready;
 }
-function mapRequest(request) {
+
+function cookieMatches(cookie, url) {
+  const host = url.hostname.toLowerCase(), path = url.pathname || '/';
+  const domainOK = cookie.hostOnly ? host === cookie.domain :
+    (host === cookie.domain || host.endsWith('.' + cookie.domain));
+  const pathOK = path === cookie.path ||
+    (path.startsWith(cookie.path) && (cookie.path.endsWith('/') || path[cookie.path.length] === '/'));
+  return !cookie.httpOnly && (!cookie.secure || url.protocol === 'https:') &&
+    (!cookie.exp || cookie.exp > Date.now()) && domainOK && pathOK;
+}
+function visibleCookies(url) {
+  return jar.dump().filter(c => cookieMatches(c, url));
+}
+async function notifyClient(clientId, url) {
+  if (!clientId) return;
+  try {
+    const client = await self.clients.get(clientId);
+    if (client) client.postMessage({ type: 'sl:cookie-state', cookies: visibleCookies(url) });
+  } catch (_) { /* The page may have navigated away. */ }
+}
+
+async function mapRequest(request, clientId) {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith('/sl/')) return null;
   if (url.pathname.startsWith('/~')) return url.href;
-  if (!request.referrer) return null;
+
+  let pageURL = '';
   try {
-    const ref = new URL(request.referrer);
+    const client = clientId ? await self.clients.get(clientId) : null;
+    pageURL = client && client.url ? client.url : request.referrer;
+  } catch (_) { pageURL = request.referrer; }
+  if (!pageURL) return null;
+  try {
+    const ref = new URL(pageURL);
     const realBase = Slip.decode(ref.pathname, ref.search);
     if (!realBase) return null;
-    return Slip.encode(url.pathname + url.search + url.hash, realBase);
+    const real = new URL(url.pathname + url.search + url.hash, realBase);
+    return Slip.encode(real.href, realBase);
   } catch (_) { return null; }
 }
 
@@ -74,10 +111,24 @@ self.addEventListener('activate', event => {
     await self.clients.claim();
   })());
 });
+self.addEventListener('message', event => {
+  const data = event.data || {};
+  if (data.type !== 'sl:set-cookie' || typeof data.value !== 'string' || typeof data.url !== 'string') return;
+  event.waitUntil((async () => {
+    await ensureReady();
+    try {
+      const url = new URL(data.url);
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+      jar.add(data.value, url, Date.now(), true);
+      await saveJar();
+      if (event.source && event.source.id) await notifyClient(event.source.id, url);
+    } catch (_) { /* Ignore invalid message payloads. */ }
+  })());
+});
 self.addEventListener('fetch', event => {
-  const target = mapRequest(event.request);
-  if (!target) return;
   event.respondWith((async () => {
+    const target = await mapRequest(event.request, event.clientId);
+    if (!target) return fetch(event.request);
     await ensureReady();
     const real = new URL(target);
     const headers = new Headers(event.request.headers);
@@ -90,23 +141,27 @@ self.addEventListener('fetch', event => {
       method: event.request.method,
       headers,
       mode: 'same-origin',
-      credentials: event.request.credentials,
+      credentials: 'omit',
       cache: event.request.cache,
-      redirect: event.request.redirect,
-      referrerPolicy: event.request.referrerPolicy,
-      integrity: event.request.integrity
+      redirect: event.request.mode === 'navigate' ? 'follow' : event.request.redirect,
+      referrerPolicy: event.request.referrerPolicy
     };
     if (event.request.method !== 'GET' && event.request.method !== 'HEAD') {
       init.body = await event.request.clone().arrayBuffer();
     }
+
     const response = await fetch(target, init);
     const setCookies = response.headers.get('x-sl-sc');
     if (setCookies) {
       try {
-        for (const item of JSON.parse(setCookies)) jar.add(item, real);
-        await saveJar();
+        const rows = JSON.parse(setCookies);
+        if (Array.isArray(rows)) {
+          for (const item of rows) if (typeof item === 'string') jar.add(item, real);
+          await saveJar();
+        }
       } catch (_) { /* Ignore malformed cookie metadata. */ }
     }
+    await notifyClient(event.resultingClientId || event.clientId, real);
     return response;
   })());
 });
